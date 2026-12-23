@@ -30,7 +30,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.9.3"
 
       - name: Resolve and lock app dependencies
         run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath --write-locks
