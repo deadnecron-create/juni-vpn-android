@@ -1,39 +1,59 @@
-# Juni VPN — Android source (0.3)
+# Juni VPN — Android
 
-Это исходный проект Android-приложения с экраном Juni VPN, импортом Xray JSON и базовой структурой Android `VpnService`.
+Juni VPN is an Android VPN client under active development. The current source integrates the pinned XTLS/libXray runtime with Android `VpnService` for an initial VLESS + REALITY path. The app also contains an IKEv2/IPsec tab, but **IKEv2 connection support is not implemented yet**.
 
-**Важно:** эта версия пока НЕ является рабочим VPN-клиентом. Она собирается как Android-приложение, но Xray/libXray ещё не подключён к TUN-интерфейсу. Кнопка подключения не поднимает фиктивный туннель и не перехватывает трафик телефона.
+> **Development status:** a successful CI build proves that the APK compiles. It does not prove that traffic is correctly tunneled, that DNS/IPv6 cannot leak, or that the app is safe for daily use. The current runtime has not yet passed end-to-end testing on a physical device.
 
-## Что уже есть
-- Kotlin + Android Gradle Plugin.
-- Тёмный экран Juni VPN.
-- Вставка Xray JSON из буфера обмена.
-- Проверка, что в JSON есть `outbounds`.
-- Android VPN permission flow.
-- GitHub Actions workflow для сборки debug APK в облаке.
+## Current implementation
 
-## Требования
+- Android application written in Kotlin.
+- VLESS + REALITY configuration input and structural validation.
+- libXray Android AAR downloaded during CI from a pinned upstream release and checked against a SHA-256 digest.
+- Android `VpnService` TUN integration and socket-protection callbacks.
+- Explicit IPv4 and IPv6 default routes and a configured DNS endpoint.
+- Separate VLESS + REALITY and IKEv2/IPsec tabs.
+- Persisted preferred startup tab.
+- IKEv2 tab is currently a UI placeholder; it does not establish an IKEv2 tunnel.
+- Security requirements and outstanding test work are tracked in [SECURITY-ROADMAP.md](docs/SECURITY-ROADMAP.md).
+
+## Build
+
+### GitHub Actions
+
+1. Open **Actions** in the repository.
+2. Run **Build Juni VPN APK**, or use the latest successful push/PR run.
+3. Download the `JuniVPN-debug-apk` artifact.
+4. Extract the artifact ZIP and install `app-debug.apk` on an Android device.
+
+The CI build uses JDK 17, Gradle 8.13, Android SDK Platform 35 and Android Gradle Plugin 8.13.2.
+
+### Local build
+
+Requirements:
 - JDK 17
-- Android SDK Platform 35 (для локальной сборки)
-- Android Studio (необязательно, но удобно)
+- Gradle 8.13
+- Android SDK Platform 35 and Build Tools 35.0.0
 
-## Сборка через GitHub Actions
-1. Открой вкладку **Actions** в репозитории.
-2. Выбери workflow **Build Juni VPN APK** и при необходимости нажми **Run workflow**.
-3. Дождись завершения сборки со статусом **Success**.
-4. В разделе **Artifacts** скачай `JuniVPN-debug-apk`.
-5. Распакуй artifact ZIP и установи `app-debug.apk` на Android. При первой установке может понадобиться разрешить установку из этого источника.
+From the repository root, run:
 
-Последняя проверенная сборка: workflow run #7 завершился успешно.
+```bash
+gradle --no-daemon assembleDebug
+```
 
-## Локальная сборка на Windows 11
-Установи Android Studio и JDK 17. Открой папку проекта в Android Studio, дождись синхронизации Gradle и выбери Build → Build Bundle(s) / APK(s) → Build APK(s).
-APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Подключение libXray
-Сборка CI скачивает закреплённый upstream `libXray` Android AAR (`v26.12.22`) и проверяет SHA-256 перед сборкой. Сам AAR не хранится в репозитории. В приложении добавлен изолированный адаптер к API `Invoke` (API v3).
+## Configuration and secrets
 
-**Важно:** адаптер пока не подключён к `VpnService`, TUN и socket protect. Кнопка подключения не запускает VPN. Следующий этап — проверить фактические имена gomobile API в AAR, затем реализовать безопасный запуск/остановку Xray через Android TUN FD.
+- Do not commit real VLESS UUIDs, subscription URLs, passwords, private keys or production server details.
+- Use `config.example.json` only as a template with placeholders.
+- Do not paste credentials into public issues or CI logs.
+- The current app does not yet provide encrypted profile persistence; avoid treating it as a production credential vault.
 
-## Безопасность
-Не добавляй реальные ключи/UUID в репозиторий. Используй локальный импорт и не публикуй конфигурации с credentials.
+## Security scanning
+
+- Dependabot is configured for Gradle and GitHub Actions dependency updates.
+- CodeQL analysis is configured for Kotlin source.
+- CI verifies the SHA-256 of the downloaded libXray archive.
+- These checks complement, but do not replace, a full runtime dependency/SBOM audit and physical-device leak testing.
+
+See [SECURITY-ROADMAP.md](docs/SECURITY-ROADMAP.md) for the threat model, known limitations and acceptance criteria.
