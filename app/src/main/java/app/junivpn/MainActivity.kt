@@ -136,7 +136,7 @@ class MainActivity : Activity() {
             scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        editorScroll.addView(configInput, android.widget.ScrollView.LayoutParams(
+        editorScroll.addView(configInput, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         editorFrame.addView(editorScroll, android.widget.FrameLayout.LayoutParams(
