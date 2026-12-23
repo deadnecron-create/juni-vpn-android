@@ -7,7 +7,9 @@ Juni VPN is an Android VPN client under active development. The current source i
 ## Current implementation
 
 - Android application written in Kotlin.
-- VLESS + REALITY configuration input and structural validation.
+- VLESS + REALITY configuration input, structural validation, and multi-profile management.
+- VLESS profiles are persisted as AES-256-GCM ciphertext using an Android Keystore-backed key; profile JSON is not stored as plaintext in preferences.
+- Profile names are suggested from the first VLESS outbound server address and can be edited before saving. Profiles can be selected, renamed, deleted, and marked as the default.
 - libXray Android AAR downloaded during CI from a pinned upstream release and checked against a SHA-256 digest.
 - Android `VpnService` TUN integration and socket-protection callbacks.
 - Explicit IPv4 and IPv6 default routes and a configured DNS endpoint.
@@ -47,7 +49,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 - Do not commit real VLESS UUIDs, subscription URLs, passwords, private keys or production server details.
 - Use `config.example.json` only as a template with placeholders.
 - Do not paste credentials into public issues or CI logs.
-- The current app does not yet provide encrypted profile persistence; avoid treating it as a production credential vault.
+- Profile data is encrypted at rest with an Android Keystore AES-GCM key. Clearing app data or uninstalling the app removes the encrypted profiles; loss or invalidation of the Keystore key makes the stored profiles unreadable.
+- This is not a production credential vault certification. Device-level compromise and runtime memory exposure remain outside this storage guarantee.
 
 ## Security scanning
 
