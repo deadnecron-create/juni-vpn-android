@@ -3,7 +3,6 @@ package app.junivpn
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
-import org.json.JSONObject
 
 /**
  * Owns the Android TUN descriptor and the matching libXray instance.
@@ -55,9 +54,6 @@ class JuniVpnService : VpnService() {
             client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
             client.start(config, established.fd)
 
-            val state = client.state()
-            // The upstream state schema is intentionally not guessed here.
-            // A successful runXray response is the minimum startup condition.
         } catch (error: Throwable) {
             runCatching { engine?.stop() }
             engine = null
