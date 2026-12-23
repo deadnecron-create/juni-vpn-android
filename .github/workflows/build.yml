@@ -68,7 +68,14 @@ jobs:
           done < <(jar tf "$RUNNER_TEMP/libxray-classes.jar" | grep -E '(^|/)(DialerController|ProcessFinder|TunFlowAdmission)[.]class$' | sed 's#/#.#g;s#[.]class$##')
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37" "build-tools;36.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          # AGP resolves compileSdk 37 as platforms/android-37, while the
+          # SDK repository currently installs the platform as android-37.0.
+          test -d "$ANDROID_HOME/platforms/android-37.0"
+          ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
