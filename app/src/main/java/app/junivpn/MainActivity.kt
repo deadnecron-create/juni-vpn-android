@@ -91,13 +91,30 @@ class MainActivity : Activity() {
         }
         vlessPanel = createVlessPanel()
         ikev2Panel = createIkev2Panel()
-        panels.addView(vlessPanel, matchWrap())
-        panels.addView(ikev2Panel, matchWrap())
+        panels.addView(vlessPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        panels.addView(ikev2Panel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         page.addView(panels, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
         setContentView(page)
+
+        // Android 15+ enforces edge-to-edge for targetSdk 35. Keep app content
+        // inside the visible area instead of drawing under the status/navigation bars.
+        page.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(
+                24,
+                28 + insets.systemWindowInsetTop,
+                24,
+                20 + insets.systemWindowInsetBottom
+            )
+            insets
+        }
+        page.requestApplyInsets()
 
         vlessTab.setOnClickListener { selectTab(TAB_VLESS, true) }
         ikev2Tab.setOnClickListener { selectTab(TAB_IKEV2, true) }
