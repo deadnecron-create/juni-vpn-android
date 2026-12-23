@@ -3,6 +3,8 @@ package app.junivpn
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -15,6 +17,8 @@ import android.widget.Toast
 import org.json.JSONObject
 
 class MainActivity : Activity() {
+    private val vpnPermissionRequest = 4107
+
     private lateinit var status: TextView
     private lateinit var configInput: EditText
 
@@ -81,9 +85,7 @@ class MainActivity : Activity() {
         page.addView(validate, buttonParams())
 
         val connect = makeButton("ПОДКЛЮЧИТЬСЯ")
-        connect.setOnClickListener {
-            Toast.makeText(this, "Сначала необходимо подключить libXray engine. Эта сборка не поднимает туннель.", Toast.LENGTH_LONG).show()
-        }
+        connect.setOnClickListener { requestVpnPermissionAndStart() }
         page.addView(connect, buttonParams())
 
         val note = TextView(this).apply {
@@ -95,6 +97,35 @@ class MainActivity : Activity() {
         }
         page.addView(note, matchWrap())
         setContentView(page)
+    }
+
+    private fun requestVpnPermissionAndStart() {
+        val raw = configInput.text.toString()
+        try { XrayConfigValidator.validate(raw) } catch (error: Exception) {
+            Toast.makeText(this, "Сначала проверь конфигурацию: " + error.message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) startActivityForResult(permissionIntent, vpnPermissionRequest)
+        else startVpnService(raw)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == vpnPermissionRequest) {
+            if (resultCode == RESULT_OK) startVpnService(configInput.text.toString())
+            else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
+        }
+    }
+
+    private fun startVpnService(raw: String) {
+        startService(Intent(this, JuniVpnService::class.java).apply {
+            action = JuniVpnService.ACTION_START
+            putExtra(JuniVpnService.EXTRA_CONFIG, raw)
+        })
+        status.text = "ЗАПУСК ТУННЕЛЯ..."
+        status.setTextColor(Color.rgb(255, 190, 90))
     }
 
     private fun pasteClipboard() {
