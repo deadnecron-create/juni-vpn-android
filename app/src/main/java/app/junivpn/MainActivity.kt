@@ -114,6 +114,15 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        val editorFrame = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(25, 31, 42))
+        }
+        val editorScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         configInput = EditText(this).apply {
             hint = "Вставь сюда Xray JSON-конфигурацию"
             setHintTextColor(Color.rgb(105, 118, 137))
@@ -121,10 +130,32 @@ class MainActivity : Activity() {
             textSize = 12f
             gravity = Gravity.TOP
             minLines = 7
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(Color.rgb(25, 31, 42))
+            setPadding(14, 14, 34, 30)
+            setBackgroundColor(Color.TRANSPARENT)
+            isVerticalScrollBarEnabled = true
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        panel.addView(configInput, matchWrap())
+        editorScroll.addView(configInput, android.widget.ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        editorFrame.addView(editorScroll, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        editorFrame.addView(TextView(this).apply {
+            text = "↕ ЛИСТАЙ"
+            textSize = 9f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(133, 147, 168))
+            setBackgroundColor(Color.rgb(25, 31, 42))
+            setPadding(6, 3, 6, 3)
+        }, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ))
+        panel.addView(editorFrame, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
         panel.addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply {
             setOnClickListener { pasteClipboard() }
