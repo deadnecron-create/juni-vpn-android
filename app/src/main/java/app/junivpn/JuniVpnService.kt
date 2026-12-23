@@ -30,7 +30,7 @@ class JuniVpnService : VpnService() {
 
     @Synchronized
     private fun startTunnel(rawConfig: String, startId: Int) {
-        stopTunnel()
+        cleanupTunnel()
         try {
             val config = XrayConfigValidator.validate(rawConfig)
             val builder = Builder()
@@ -68,11 +68,16 @@ class JuniVpnService : VpnService() {
     }
 
     @Synchronized
-    private fun stopTunnel() {
+    private fun cleanupTunnel() {
         runCatching { engine?.stop() }
         engine = null
         runCatching { tun?.close() }
         tun = null
+    }
+
+    @Synchronized
+    private fun stopTunnel() {
+        cleanupTunnel()
         stopSelf()
     }
 
