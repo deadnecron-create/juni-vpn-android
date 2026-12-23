@@ -1,11 +1,14 @@
 package app.junivpn
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.VpnService
 import android.os.Bundle
+import android.os.Build
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -28,6 +31,19 @@ class MainActivity : Activity() {
     private lateinit var defaultTabCheck: CheckBox
     private lateinit var vlessTab: Button
     private lateinit var ikev2Tab: Button
+    private lateinit var connectButton: Button
+    private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
+
+    private val vpnStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != JuniVpnService.ACTION_STATUS) return
+            val state = intent.getStringExtra(JuniVpnService.EXTRA_STATE)
+                ?: JuniVpnService.STATE_DISCONNECTED
+            val message = intent.getStringExtra(JuniVpnService.EXTRA_MESSAGE)
+                ?: "VPN отключён"
+            applyVpnState(state, message)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -180,9 +196,19 @@ class MainActivity : Activity() {
         panel.addView(makeButton("ПРОВЕРИТЬ КОНФИГУРАЦИЮ").apply {
             setOnClickListener { validateConfig() }
         }, buttonParams())
-        panel.addView(makeButton("ПОДКЛЮЧИТЬСЯ").apply {
-            setOnClickListener { requestVpnPermissionAndStart() }
-        }, buttonParams())
+        connectButton = makeButton("ПОДКЛЮЧИТЬСЯ").apply {
+            setOnClickListener {
+                if (vpnState == JuniVpnService.STATE_CONNECTING ||
+                    vpnState == JuniVpnService.STATE_CONNECTED ||
+                    vpnState == JuniVpnService.STATE_STOPPING
+                ) {
+                    stopVpnService()
+                } else {
+                    requestVpnPermissionAndStart()
+                }
+            }
+        }
+        panel.addView(connectButton, buttonParams())
         return panel
     }
 
@@ -279,12 +305,47 @@ class MainActivity : Activity() {
     }
 
     private fun startVpnService(raw: String) {
+        applyVpnState(JuniVpnService.STATE_CONNECTING, "Подготовка подключения…")
         startForegroundService(Intent(this, JuniVpnService::class.java).apply {
             action = JuniVpnService.ACTION_START
             putExtra(JuniVpnService.EXTRA_CONFIG, raw)
         })
-        status.text = "ЗАПУСК ТУННЕЛЯ..."
-        status.setTextColor(Color.rgb(255, 190, 90))
+    }
+
+    private fun stopVpnService() {
+        applyVpnState(JuniVpnService.STATE_STOPPING, "Останавливаем…")
+        startService(Intent(this, JuniVpnService::class.java).setAction(JuniVpnService.ACTION_STOP))
+    }
+
+    private fun applyVpnState(state: String, message: String) {
+        vpnState = state
+        status.text = message
+        status.setTextColor(
+            if (state == JuniVpnService.STATE_ERROR) Color.rgb(255, 110, 110)
+            else if (state == JuniVpnService.STATE_CONNECTED) Color.rgb(110, 210, 150)
+            else Color.rgb(255, 190, 90)
+        )
+        connectButton.text = when (state) {
+            JuniVpnService.STATE_CONNECTING, JuniVpnService.STATE_STOPPING -> "ОСТАНОВИТЬ"
+            JuniVpnService.STATE_CONNECTED -> "ОТКЛЮЧИТЬ"
+            else -> "ПОДКЛЮЧИТЬСЯ"
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val filter = IntentFilter(JuniVpnService.ACTION_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(vpnStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(vpnStatusReceiver, filter)
+        }
+    }
+
+    override fun onPause() {
+        runCatching { unregisterReceiver(vpnStatusReceiver) }
+        super.onPause()
     }
 
     private fun pasteClipboard() {
