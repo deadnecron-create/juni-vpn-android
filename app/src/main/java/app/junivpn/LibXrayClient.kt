@@ -71,6 +71,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 JSONObject()
                     .put("tag", "juni-tun")
                     .put("protocol", "tun")
+                    .put("port", 0)
                     .put("settings", JSONObject().put("mtu", 1500))
             )
         )
