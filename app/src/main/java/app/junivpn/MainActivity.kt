@@ -124,9 +124,7 @@ class MainActivity : Activity() {
             setPadding(14, 14, 14, 14)
             setBackgroundColor(Color.rgb(25, 31, 42))
         }
-        panel.addView(configInput, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        panel.addView(configInput, matchWrap())
 
         panel.addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply {
             setOnClickListener { pasteClipboard() }
