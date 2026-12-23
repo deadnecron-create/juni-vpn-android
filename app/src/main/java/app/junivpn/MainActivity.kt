@@ -120,7 +120,7 @@ class MainActivity : Activity() {
     }
 
     private fun startVpnService(raw: String) {
-        startService(Intent(this, JuniVpnService::class.java).apply {
+        startForegroundService(Intent(this, JuniVpnService::class.java).apply {
             action = JuniVpnService.ACTION_START
             putExtra(JuniVpnService.EXTRA_CONFIG, raw)
         })
