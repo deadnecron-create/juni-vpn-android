@@ -566,6 +566,7 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "Имя профиля не может быть пустым", Toast.LENGTH_SHORT).show()
                         return@setPositiveButton
                     }
+                    val previousProfiles = profiles.toList()
                     val profile = VlessProfile(existing?.id ?: java.util.UUID.randomUUID().toString(), name, raw)
                     if (existing == null) profiles.add(profile)
                     else profiles[profiles.indexOfFirst { it.id == existing.id }] = profile
@@ -578,7 +579,10 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "Профиль сохранён", Toast.LENGTH_SHORT).show()
                         afterSave?.invoke()
                     } catch (error: Exception) {
-                        Toast.makeText(this, error.message ?: "Не удалось сохранить профиль", Toast.LENGTH_LONG).show()
+                        profiles.clear()
+                        profiles.addAll(previousProfiles)
+                        profileStorageAvailable = false
+                        Toast.makeText(this, error.message ?: "Не удалось сохранить профиль. Хранилище отключено до перезапуска.", Toast.LENGTH_LONG).show()
                     }
                 }
                 .setNegativeButton("ОТМЕНА", null)
@@ -607,8 +611,9 @@ class MainActivity : Activity() {
                 if (name.isNotBlank()) {
                     val index = profiles.indexOfFirst { it.id == profile.id }
                     if (index >= 0) {
+                        val previousProfiles = profiles.toList()
                         profiles[index] = profile.copy(name = name)
-                        persistProfiles()
+                        persistProfiles(previousProfiles)
                     }
                 }
             }
@@ -621,28 +626,47 @@ class MainActivity : Activity() {
             .setTitle("Удалить профиль?")
             .setMessage("Профиль «" + profile.name + "» будет удалён с устройства.")
             .setPositiveButton("УДАЛИТЬ") { _, _ ->
+                val previousProfiles = profiles.toList()
+                val previousSelectedId = selectedProfileId
+                val previousConfig = configInput.text.toString()
+                val wasDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
                 profiles.removeAll { it.id == profile.id }
-                if (preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id) preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
                 if (selectedProfileId == profile.id) {
                     val next = profiles.firstOrNull()
                     selectedProfileId = next?.id
                     configInput.setText(next?.json.orEmpty())
                     loadedConfigSnapshot = configInput.text.toString()
                 }
-                persistProfiles()
+                if (persistProfiles(previousProfiles, previousSelectedId, previousConfig) && wasDefault) {
+                    preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
+                }
             }
             .setNegativeButton("ОТМЕНА", null)
             .show()
     }
 
-    private fun persistProfiles() {
-        if (!profileStorageAvailable) return
-        try {
+    private fun persistProfiles(
+        previousProfiles: List<VlessProfile>,
+        previousSelectedId: String? = selectedProfileId,
+        previousConfig: String = configInput.text.toString()
+    ): Boolean {
+        if (!profileStorageAvailable) return false
+        return try {
             profileStore.save(profiles)
             renderProfiles()
+            true
         } catch (error: Exception) {
+            // Roll back the in-memory view so it cannot diverge from the encrypted
+            // copy on disk. Disable further writes until the app is restarted.
+            profiles.clear()
+            profiles.addAll(previousProfiles)
+            selectedProfileId = previousSelectedId
+            configInput.setText(previousConfig)
+            loadedConfigSnapshot = previousConfig
             profileStorageAvailable = false
-            Toast.makeText(this, error.message ?: "Ошибка сохранения", Toast.LENGTH_LONG).show()
+            renderProfiles()
+            Toast.makeText(this, error.message ?: "Ошибка сохранения. Хранилище отключено до перезапуска.", Toast.LENGTH_LONG).show()
+            false
         }
     }
 
