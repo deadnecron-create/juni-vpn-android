@@ -112,7 +112,8 @@ class JuniVpnService : VpnService() {
             engine = null
             runCatching { tun?.close() }
             tun = null
-            publishStatus("Ошибка запуска VPN: ${error.message ?: error.javaClass.simpleName}")
+            // Never surface native-engine exception text: it may contain config fragments or credentials.
+            publishStatus("Не удалось запустить VPN. Проверь профиль и подключение к серверу.")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
         }
