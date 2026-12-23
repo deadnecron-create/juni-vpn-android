@@ -629,6 +629,7 @@ class MainActivity : Activity() {
                 val previousProfiles = profiles.toList()
                 val previousSelectedId = selectedProfileId
                 val previousConfig = configInput.text.toString()
+                val previousSnapshot = loadedConfigSnapshot
                 val wasDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
                 profiles.removeAll { it.id == profile.id }
                 if (selectedProfileId == profile.id) {
@@ -637,7 +638,7 @@ class MainActivity : Activity() {
                     configInput.setText(next?.json.orEmpty())
                     loadedConfigSnapshot = configInput.text.toString()
                 }
-                if (persistProfiles(previousProfiles, previousSelectedId, previousConfig) && wasDefault) {
+                if (persistProfiles(previousProfiles, previousSelectedId, previousConfig, previousSnapshot) && wasDefault) {
                     preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
                 }
             }
@@ -648,7 +649,8 @@ class MainActivity : Activity() {
     private fun persistProfiles(
         previousProfiles: List<VlessProfile>,
         previousSelectedId: String? = selectedProfileId,
-        previousConfig: String = configInput.text.toString()
+        previousConfig: String = configInput.text.toString(),
+        previousSnapshot: String = loadedConfigSnapshot
     ): Boolean {
         if (!profileStorageAvailable) return false
         return try {
@@ -662,7 +664,7 @@ class MainActivity : Activity() {
             profiles.addAll(previousProfiles)
             selectedProfileId = previousSelectedId
             configInput.setText(previousConfig)
-            loadedConfigSnapshot = previousConfig
+            loadedConfigSnapshot = previousSnapshot
             profileStorageAvailable = false
             renderProfiles()
             Toast.makeText(this, error.message ?: "Ошибка сохранения. Хранилище отключено до перезапуска.", Toast.LENGTH_LONG).show()
