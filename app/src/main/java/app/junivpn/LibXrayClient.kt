@@ -1,7 +1,6 @@
 package app.junivpn
 
 import android.net.VpnService
-import android.os.Build
 import org.json.JSONObject
 import java.lang.reflect.Proxy
 
