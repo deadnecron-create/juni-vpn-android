@@ -17,13 +17,14 @@
 - Android SDK Platform 35 (для локальной сборки)
 - Android Studio (необязательно, но удобно)
 
-## Сборка через GitHub Actions (рекомендуется)
-1. Создай пустой репозиторий GitHub с именем `juni-vpn-android`.
-2. Распакуй архив и загрузи **содержимое папки** `JuniVPN` в корень репозитория.
-3. Открой вкладку **Actions**. Если GitHub попросит разрешить Actions — разреши.
-4. Выбери workflow **Build Juni VPN APK** и нажми **Run workflow**.
-5. Дождись зелёного статуса. Внизу страницы запуска будет раздел **Artifacts** — скачай `JuniVPN-debug-apk`.
-6. Распакуй скачанный artifact ZIP. Установи `app-debug.apk` на Android. При первой установке может понадобиться разрешить установку из этого источника.
+## Сборка через GitHub Actions
+1. Открой вкладку **Actions** в репозитории.
+2. Выбери workflow **Build Juni VPN APK** и при необходимости нажми **Run workflow**.
+3. Дождись завершения сборки со статусом **Success**.
+4. В разделе **Artifacts** скачай `JuniVPN-debug-apk`.
+5. Распакуй artifact ZIP и установи `app-debug.apk` на Android. При первой установке может понадобиться разрешить установку из этого источника.
+
+Последняя проверенная сборка: workflow run #7 завершился успешно.
 
 ## Локальная сборка на Windows 11
 Установи Android Studio и JDK 17. Открой папку проекта в Android Studio, дождись синхронизации Gradle и выбери Build → Build Bundle(s) / APK(s) → Build APK(s).
