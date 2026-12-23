@@ -14,7 +14,6 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Toast
-import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
@@ -89,7 +88,7 @@ class MainActivity : Activity() {
         page.addView(connect, buttonParams())
 
         val note = TextView(this).apply {
-            text = "Версия 0.3.0 • тестовая сборка интерфейса"
+            text = "Версия 0.4.0 • тестовая сборка"
             textSize = 10f
             setTextColor(Color.rgb(91, 103, 121))
             gravity = Gravity.CENTER
@@ -140,14 +139,12 @@ class MainActivity : Activity() {
 
     private fun validateConfig() {
         try {
-            val root = JSONObject(configInput.text.toString())
-            require(root.has("outbounds")) { "В JSON отсутствует outbounds" }
-            require(root.getJSONArray("outbounds").length() > 0) { "Список outbounds пуст" }
-            status.text = "JSON ПРОВЕРЕН • ДВИЖОК НЕ ПОДКЛЮЧЁН"
+            XrayConfigValidator.validate(configInput.text.toString())
+            status.text = "VLESS + REALITY ПРОВЕРЕН • НЕ ПОДКЛЮЧЕНО"
             status.setTextColor(Color.rgb(255, 190, 90))
-            Toast.makeText(this, "Структура JSON выглядит корректно", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Профиль VLESS + REALITY прошёл проверку", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "Ошибка JSON: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Ошибка конфигурации: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
