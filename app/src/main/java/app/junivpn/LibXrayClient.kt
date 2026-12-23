@@ -86,5 +86,23 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         }
     }
 
+    fun ping(config: JSONObject, timeoutSeconds: Int, url: String): JSONObject {
+        val item = JSONObject()
+            .put("xrayJson", config.toString())
+        val result = invoke(
+            "pingBatch",
+            JSONObject()
+                .put("configs", org.json.JSONArray().put(item))
+                .put("timeout", timeoutSeconds)
+                .put("url", url)
+        ).optJSONObject("data")?.optJSONArray("results")
+            ?.optJSONObject(0)
+            ?: error("Проверка соединения не вернула результат")
+        check(result.optBoolean("success", false)) {
+            "Сервер не ответил на проверочный запрос"
+        }
+        return result
+    }
+
     fun state(): JSONObject = invoke("getXrayState")
 }

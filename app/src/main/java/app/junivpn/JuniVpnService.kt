@@ -1,6 +1,5 @@
 package app.junivpn
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,31 +8,153 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 
-/**
- * Owns the Android TUN descriptor and the matching libXray instance.
- * The interface is only established after the VPN consent flow.
- */
+/** Owns the Android TUN descriptor and the matching libXray instance. */
 class JuniVpnService : VpnService() {
-    private var tun: ParcelFileDescriptor? = null
-    private var engine: LibXrayClient? = null
+    @Volatile private var tun: ParcelFileDescriptor? = null
+    @Volatile private var engine: LibXrayClient? = null
+    @Volatile private var cancelRequested = false
+    @Volatile private var workerActive = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> stopTunnel()
+            ACTION_STOP -> requestStop()
             ACTION_START -> {
-                // A VPN must remain a user-visible foreground service while active.
-                startInForeground("Подготовка защищённого соединения")
-                val json = intent.getStringExtra(EXTRA_CONFIG)
-                if (json.isNullOrBlank()) {
-                    publishStatus("Ошибка: конфигурация пуста")
-                    stopTunnel()
+                if (workerActive || engine != null) {
+                    publishState(STATE_CONNECTING, "Подключение уже выполняется")
                     return START_NOT_STICKY
                 }
-                Thread({ startTunnel(json, startId) }, "JuniVpnStart").start()
+                val json = intent.getStringExtra(EXTRA_CONFIG)
+                if (json.isNullOrBlank()) {
+                    publishState(STATE_ERROR, "Конфигурация пуста")
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                cancelRequested = false
+                workerActive = true
+                startInForeground("Подготовка соединения")
+                Thread({ connectWithRetries(json, startId) }, "JuniVpnConnect").start()
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun connectWithRetries(rawConfig: String, startId: Int) {
+        val config = try {
+            XrayConfigValidator.validate(rawConfig)
+        } catch (_: Throwable) {
+            finishWithError("Не удалось проверить конфигурацию")
+            stopSelf(startId)
+            return
+        }
+
+        for (attempt in 1..MAX_ATTEMPTS) {
+            if (cancelRequested) {
+                finishStopped(startId)
+                return
+            }
+            val attemptMessage = "Проверка сервера · попытка $attempt из $MAX_ATTEMPTS"
+            publishState(STATE_CONNECTING, attemptMessage)
+            publishStatus(attemptMessage)
+
+            try {
+                // pingBatch uses a bounded HTTP probe through the selected Xray outbound.
+                // It runs in an isolated instance before the system-wide TUN is established.
+                LibXrayClient(this).ping(
+                    config,
+                    ATTEMPT_TIMEOUT_SECONDS,
+                    getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                        .getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL)
+                        ?.takeIf { it.isNotBlank() } ?: DEFAULT_CONNECTIVITY_URL
+                )
+
+                if (cancelRequested) {
+                    finishStopped(startId)
+                    return
+                }
+
+                publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
+                publishStatus("Сервер доступен. Запуск туннеля")
+
+                val builder = Builder()
+                    .setSession("Juni VPN")
+                    .setMtu(1500)
+                    .addAddress("10.77.0.1", 32)
+                    .addRoute("0.0.0.0", 0)
+                    .addDnsServer(DNS_IPV4)
+                    .addAddress("fd77:4a75:6e69::1", 128)
+                    .addRoute("::", 0)
+
+                val established = builder.establish()
+                    ?: error("Android не выдал TUN-интерфейс")
+                tun = established
+
+                val client = LibXrayClient(this)
+                engine = client
+                client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
+                client.start(config, established.fd)
+
+                check(!cancelRequested) { "Остановлено пользователем" }
+                check(client.state().optJSONObject("data")?.optBoolean("running", false) == true) {
+                    "Xray не перешёл в состояние running"
+                }
+
+                workerActive = false
+                publishState(STATE_CONNECTED, "Движок запущен. Проверка маршрута ещё не выполнена")
+                publishStatus("VPN запущен. Проверка маршрута ещё не выполнена")
+                return
+            } catch (_: Throwable) {
+                cleanupTunnel()
+                if (cancelRequested) {
+                    finishStopped(startId)
+                    return
+                }
+                if (attempt < MAX_ATTEMPTS) {
+                    val retryMessage = "Попытка $attempt не удалась. Повтор через ${RETRY_DELAY_MS / 1000} сек."
+                    publishState(STATE_CONNECTING, retryMessage)
+                    try {
+                        Thread.sleep(RETRY_DELAY_MS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        cancelRequested = true
+                    }
+                }
+            }
+        }
+
+        if (cancelRequested) finishStopped(startId)
+        else finishWithError("Не удалось установить соединение. Исчерпаны все попытки.")
+        stopSelf(startId)
+    }
+
+    private fun requestStop() {
+        cancelRequested = true
+        if (workerActive) {
+            publishState(STATE_STOPPING, "Останавливаем подключение…")
+            publishStatus("Останавливаем подключение…")
+        } else {
+            cleanupTunnel()
+            publishState(STATE_DISCONNECTED, "VPN отключён")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun finishStopped(startId: Int) {
+        cleanupTunnel()
+        workerActive = false
+        publishState(STATE_DISCONNECTED, "Подключение остановлено")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
+    private fun finishWithError(message: String) {
+        cleanupTunnel()
+        workerActive = false
+        publishState(STATE_ERROR, message)
+        publishStatus(message)
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     private fun startInForeground(message: String) {
@@ -43,25 +164,18 @@ class JuniVpnService : VpnService() {
                 NotificationChannel(CHANNEL_ID, "Juni VPN", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val stopIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, JuniVpnService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("Juni VPN")
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_media_pause, "Отключить", stopIntent)
+            .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPendingIntent())
             .build()
 
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(
-                NOTIFICATION_ID,
-                notification,
+                NOTIFICATION_ID, notification,
                 android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
             )
         } else {
@@ -69,53 +183,29 @@ class JuniVpnService : VpnService() {
         }
     }
 
+    private fun stopPendingIntent() = PendingIntent.getService(
+        this, 1, Intent(this, JuniVpnService::class.java).setAction(ACTION_STOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     private fun publishStatus(message: String) {
-        val manager = getSystemService(NotificationManager::class.java)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("Juni VPN")
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPendingIntent())
             .build()
-        manager.notify(NOTIFICATION_ID, notification)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
-    @Synchronized
-    private fun startTunnel(rawConfig: String, startId: Int) {
-        cleanupTunnel()
-        try {
-            publishStatus("Создание VPN-интерфейса")
-            val config = XrayConfigValidator.validate(rawConfig)
-            val builder = Builder()
-                .setSession("Juni VPN")
-                .setMtu(1500)
-                .addAddress("10.77.0.1", 32)
-                .addRoute("0.0.0.0", 0)
-                .addDnsServer(DNS_IPV4)
-                .addAddress("fd77:4a75:6e69::1", 128)
-                .addRoute("::", 0)
-
-            val established = builder.establish()
-                ?: error("Android не выдал TUN-интерфейс")
-            tun = established
-
-            publishStatus("Запуск Xray")
-            val client = LibXrayClient(this)
-            engine = client
-            client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
-            client.start(config, established.fd)
-
-            publishStatus("Движок запущен. Проверка маршрута ещё не выполнена")
-        } catch (error: Throwable) {
-            runCatching { engine?.stop() }
-            engine = null
-            runCatching { tun?.close() }
-            tun = null
-            publishStatus("Ошибка запуска VPN: ${error.message ?: error.javaClass.simpleName}")
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
-        }
+    private fun publishState(state: String, message: String) {
+        sendBroadcast(
+            Intent(ACTION_STATUS).setPackage(packageName)
+                .putExtra(EXTRA_STATE, state)
+                .putExtra(EXTRA_MESSAGE, message)
+        )
     }
 
     @Synchronized
@@ -126,19 +216,13 @@ class JuniVpnService : VpnService() {
         tun = null
     }
 
-    @Synchronized
-    private fun stopTunnel() {
-        cleanupTunnel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
     override fun onRevoke() {
-        stopTunnel()
+        requestStop()
         super.onRevoke()
     }
 
     override fun onDestroy() {
+        cancelRequested = true
         cleanupTunnel()
         super.onDestroy()
     }
@@ -146,7 +230,23 @@ class JuniVpnService : VpnService() {
     companion object {
         const val ACTION_START = "app.junivpn.action.START"
         const val ACTION_STOP = "app.junivpn.action.STOP"
+        const val ACTION_STATUS = "app.junivpn.action.STATUS"
         const val EXTRA_CONFIG = "app.junivpn.extra.CONFIG"
+        const val EXTRA_STATE = "app.junivpn.extra.STATE"
+        const val EXTRA_MESSAGE = "app.junivpn.extra.MESSAGE"
+
+        const val STATE_CONNECTING = "connecting"
+        const val STATE_CONNECTED = "connected"
+        const val STATE_STOPPING = "stopping"
+        const val STATE_DISCONNECTED = "disconnected"
+        const val STATE_ERROR = "error"
+
+        private const val ATTEMPT_TIMEOUT_SECONDS = 30
+        private const val MAX_ATTEMPTS = 4 // initial attempt + three retries
+        private const val RETRY_DELAY_MS = 2_000L
+        private const val PREFERENCES = "juni_preferences"
+        private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val DNS_IPV4 = "1.1.1.1"
         private const val CHANNEL_ID = "juni_vpn_status"
         private const val NOTIFICATION_ID = 7001
