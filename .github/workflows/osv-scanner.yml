@@ -33,7 +33,7 @@ jobs:
           gradle-version: "8.13"
 
       - name: Resolve and lock app dependencies
-        run: gradle --no-daemon :app:dependencies --write-locks
+        run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath --write-locks
 
       - name: Upload generated dependency lockfile
         uses: actions/upload-artifact@v4
