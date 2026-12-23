@@ -8,7 +8,7 @@ dependencyLocking {
 
 android {
     namespace = "app.junivpn"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.junivpn"
