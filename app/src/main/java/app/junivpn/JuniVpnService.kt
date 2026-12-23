@@ -61,7 +61,13 @@ class JuniVpnService : VpnService() {
             try {
                 // pingBatch uses a bounded HTTP probe through the selected Xray outbound.
                 // It runs in an isolated instance before the system-wide TUN is established.
-                LibXrayClient(this).ping(config, ATTEMPT_TIMEOUT_SECONDS, CONNECTIVITY_URL)
+                LibXrayClient(this).ping(
+                    config,
+                    ATTEMPT_TIMEOUT_SECONDS,
+                    getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                        .getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL)
+                        ?.takeIf { it.isNotBlank() } ?: DEFAULT_CONNECTIVITY_URL
+                )
 
                 if (cancelRequested) {
                     finishStopped(startId)
@@ -238,7 +244,9 @@ class JuniVpnService : VpnService() {
         private const val ATTEMPT_TIMEOUT_SECONDS = 30
         private const val MAX_ATTEMPTS = 4 // initial attempt + three retries
         private const val RETRY_DELAY_MS = 2_000L
-        private const val CONNECTIVITY_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+        private const val PREFERENCES = "juni_preferences"
+        private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val DNS_IPV4 = "1.1.1.1"
         private const val CHANNEL_ID = "juni_vpn_status"
         private const val NOTIFICATION_ID = 7001
