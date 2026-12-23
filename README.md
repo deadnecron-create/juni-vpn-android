@@ -30,8 +30,10 @@
 Установи Android Studio и JDK 17. Открой папку проекта в Android Studio, дождись синхронизации Gradle и выбери Build → Build Bundle(s) / APK(s) → Build APK(s).
 APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Следующий этап
-Подключить upstream XTLS/libXray AAR, реализовать Android `VpnService` с `xray.tun.fd`, socket protect и корректным start/stop lifecycle. Только после этого можно проверять VLESS + REALITY конфигурацию на реальном сервере.
+## Подключение libXray
+Сборка CI скачивает закреплённый upstream `libXray` Android AAR (`v26.12.22`) и проверяет SHA-256 перед сборкой. Сам AAR не хранится в репозитории. В приложении добавлен изолированный адаптер к API `Invoke` (API v3).
+
+**Важно:** адаптер пока не подключён к `VpnService`, TUN и socket protect. Кнопка подключения не запускает VPN. Следующий этап — проверить фактические имена gomobile API в AAR, затем реализовать безопасный запуск/остановку Xray через Android TUN FD.
 
 ## Безопасность
 Не добавляй реальные ключи/UUID в репозиторий. Используй локальный импорт и не публикуй конфигурации с credentials.

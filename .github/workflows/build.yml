@@ -2,8 +2,10 @@ name: Build Juni VPN APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: ["main"]
   push:
-    branches: [ "main" ]
+    branches: ["main"]
 
 permissions:
   contents: read
@@ -30,6 +32,25 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+
+      - name: Download pinned libXray Android AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          archive="$RUNNER_TEMP/libxray-android.zip"
+          curl --fail --location --retry 3 \
+            "https://github.com/XTLS/libXray/releases/download/v26.12.22/libxray-android.zip" \
+            --output "$archive"
+          echo "7625550ef0fae72b5687caf4966bb85341fd0f040c70b51d1e3aadbaac300c00  $archive" | sha256sum --check
+          aar_path="$(unzip -Z1 "$archive" | grep -E '(^|/)libXray[.]aar$' | head -n 1)"
+          if [ -z "$aar_path" ]; then
+            echo "libXray.aar was not found in the upstream archive"
+            unzip -Z1 "$archive"
+            exit 1
+          fi
+          unzip -p "$archive" "$aar_path" > app/libs/libXray.aar
+          test -s app/libs/libXray.aar
 
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
