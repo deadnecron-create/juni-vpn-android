@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private var selectedProfileId: String? = null
     private var loadedConfigSnapshot = ""
     private lateinit var profileList: LinearLayout
+    private var profileStorageAvailable = true
 
     private lateinit var status: TextView
     private lateinit var configInput: EditText
@@ -176,7 +177,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(133, 147, 168))
         }, matchWrap())
         panel.addView(profileScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, (104 * resources.displayMetrics.density).toInt()
         ))
         panel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply {
             setOnClickListener { addProfile() }
@@ -447,11 +448,15 @@ class MainActivity : Activity() {
             profiles.addAll(profileStore.load())
             val preferred = preferences.getString(KEY_DEFAULT_PROFILE, null)
             selectedProfileId = profiles.firstOrNull { it.id == preferred }?.id ?: profiles.firstOrNull()?.id
+            if (preferred == null && selectedProfileId != null) {
+                preferences.edit().putString(KEY_DEFAULT_PROFILE, selectedProfileId).apply()
+            }
             val selected = profiles.firstOrNull { it.id == selectedProfileId }
             configInput.setText(selected?.json.orEmpty())
             loadedConfigSnapshot = configInput.text.toString()
             renderProfiles()
         } catch (error: Exception) {
+            profileStorageAvailable = false
             Toast.makeText(this, error.message ?: "Ошибка чтения профилей", Toast.LENGTH_LONG).show()
         }
     }
@@ -538,6 +543,10 @@ class MainActivity : Activity() {
     }
 
     private fun saveCurrentProfile(afterSave: (() -> Unit)? = null) {
+        if (!profileStorageAvailable) {
+            Toast.makeText(this, "Хранилище профилей недоступно. Данные не будут перезаписаны.", Toast.LENGTH_LONG).show()
+            return
+        }
         val raw = configInput.text.toString()
         try {
             XrayConfigValidator.validate(raw)
@@ -627,10 +636,12 @@ class MainActivity : Activity() {
     }
 
     private fun persistProfiles() {
+        if (!profileStorageAvailable) return
         try {
             profileStore.save(profiles)
             renderProfiles()
         } catch (error: Exception) {
+            profileStorageAvailable = false
             Toast.makeText(this, error.message ?: "Ошибка сохранения", Toast.LENGTH_LONG).show()
         }
     }
