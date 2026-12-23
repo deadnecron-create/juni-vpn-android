@@ -64,19 +64,17 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         val tunEnv = xrayEnv.optJSONObject("tun") ?: JSONObject().also { xrayEnv.put("tun", it) }
         tunEnv.put("fd", tunFd)
 
-        val inbounds = config.optJSONArray("inbounds")
-            ?: org.json.JSONArray().also { config.put("inbounds", it) }
-        val hasTun = (0 until inbounds.length()).any { index ->
-            inbounds.optJSONObject(index)?.optString("protocol") == "tun"
-        }
-        if (!hasTun) {
-            inbounds.put(
+        // Do not preserve imported local SOCKS/HTTP listeners in a system VPN.
+        // The Android TUN is the only inbound this app exposes.
+        config.put(
+            "inbounds",
+            org.json.JSONArray().put(
                 JSONObject()
                     .put("tag", "juni-tun")
                     .put("protocol", "tun")
                     .put("settings", JSONObject().put("mtu", 1500))
             )
-        }
+        )
         invoke("runXray", JSONObject().put("xrayJson", config.toString()))
     }
 
