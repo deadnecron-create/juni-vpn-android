@@ -77,7 +77,7 @@ class JuniVpnService : VpnService() {
                     .addAddress("10.77.0.1", 32)
                     .addRoute("0.0.0.0", 0)
                     .addDnsServer(DNS_IPV4)
-                    .addAddress("fd77:4a75:6e6e::1", 128)
+                    .addAddress("fd77:4a75:6e69::1", 128)
                     .addRoute("::", 0)
 
                 val established = builder.establish()
