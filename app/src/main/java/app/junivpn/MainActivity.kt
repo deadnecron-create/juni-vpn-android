@@ -57,13 +57,25 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(13, 16, 23))
         }
 
-        page.addView(TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
             text = "JUNI VPN"
             textSize = 27f
             letterSpacing = 0.18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        }, matchWrap())
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(makeButton("⚙").apply {
+            textSize = 22f
+            minWidth = 48
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Настройки"
+            setOnClickListener { showSettingsDialog() }
+        }, LinearLayout.LayoutParams(48, ViewGroup.LayoutParams.WRAP_CONTENT))
+        page.addView(header, matchWrap())
 
         page.addView(TextView(this).apply {
             text = "ТВОЁ СОЕДИНЕНИЕ. ТВОИ ПРАВИЛА."
@@ -245,6 +257,57 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showSettingsDialog() {
+        val input = EditText(this).apply {
+            setText(preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL))
+            hint = "https://ya.ru/"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(105, 118, 137))
+            setPadding(18, 12, 18, 12)
+            setSelection(text.length)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Адрес используется для предварительной проверки доступности сервера через выбранный Xray outbound. Укажи HTTPS-адрес, который доступен из твоей сети."
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, 12)
+            }, matchWrap())
+            addView(input, matchWrap())
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Настройки")
+            .setView(content)
+            .setPositiveButton("СОХРАНИТЬ", null)
+            .setNegativeButton("ОТМЕНА", null)
+            .setNeutralButton("ПО УМОЛЧАНИЮ", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = input.text.toString().trim()
+                val uri = runCatching { java.net.URI(value) }.getOrNull()
+                if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() ||
+                    !uri.userInfo.isNullOrBlank()
+                ) {
+                    input.error = "Нужен корректный HTTPS-адрес"
+                    return@setOnClickListener
+                }
+                preferences.edit().putString(KEY_CONNECTIVITY_URL, value).apply()
+                Toast.makeText(this, "Адрес проверки сохранён", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                input.setText(DEFAULT_CONNECTIVITY_URL)
+            }
+        }
+        dialog.show()
+    }
+
     private fun makeField(hintText: String, password: Boolean = false): EditText =
         EditText(this).apply {
             hint = hintText
@@ -388,6 +451,8 @@ class MainActivity : Activity() {
     companion object {
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
+        private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val TAB_VLESS = "vless"
         private const val TAB_IKEV2 = "ikev2"
     }
