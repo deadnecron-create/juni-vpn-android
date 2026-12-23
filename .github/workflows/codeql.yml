@@ -57,7 +57,14 @@ jobs:
           test -s app/libs/libXray.aar
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37" "build-tools;36.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          # AGP resolves compileSdk 37 as platforms/android-37, while the
+          # SDK repository currently installs the platform as android-37.0.
+          test -d "$ANDROID_HOME/platforms/android-37.0"
+          ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
