@@ -3,20 +3,31 @@ package app.junivpn
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.graphics.Color
-import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.Toast
-import org.json.JSONObject
 
 class MainActivity : Activity() {
+    private val vpnPermissionRequest = 4107
+    private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
+
     private lateinit var status: TextView
     private lateinit var configInput: EditText
+    private lateinit var vlessPanel: LinearLayout
+    private lateinit var ikev2Panel: LinearLayout
+    private lateinit var defaultTabCheck: CheckBox
+    private lateinit var vlessTab: Button
+    private lateinit var ikev2Tab: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,38 +37,83 @@ class MainActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 42, 24, 24)
+            setPadding(24, 28, 24, 20)
             setBackgroundColor(Color.rgb(13, 16, 23))
         }
 
-        val title = TextView(this).apply {
+        page.addView(TextView(this).apply {
             text = "JUNI VPN"
             textSize = 27f
             letterSpacing = 0.18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        }
-        page.addView(title, matchWrap())
+        }, matchWrap())
 
-        val subtitle = TextView(this).apply {
+        page.addView(TextView(this).apply {
             text = "ТВОЁ СОЕДИНЕНИЕ. ТВОИ ПРАВИЛА."
             textSize = 11f
             letterSpacing = 0.12f
             setTextColor(Color.rgb(133, 147, 168))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 28)
+            setPadding(0, 8, 0, 18)
+        }, matchWrap())
+
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-        page.addView(subtitle, matchWrap())
+        vlessTab = makeButton("VLESS + REALITY")
+        ikev2Tab = makeButton("IKEv2 / IPsec")
+        tabs.addView(vlessTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tabs.addView(ikev2Tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        page.addView(tabs, matchWrap())
+
+        defaultTabCheck = CheckBox(this).apply {
+            text = "Показывать эту вкладку при запуске"
+            textSize = 12f
+            setTextColor(Color.rgb(190, 201, 216))
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(76, 151, 218))
+            setPadding(0, 4, 0, 8)
+        }
+        page.addView(defaultTabCheck, matchWrap())
 
         status = TextView(this).apply {
-            text = "ДВИЖОК НЕ ПОДКЛЮЧЁН"
+            text = "VPN НЕ ПОДКЛЮЧЁН"
             textSize = 13f
             setTextColor(Color.rgb(255, 190, 90))
             gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 18)
+            setPadding(0, 10, 0, 12)
         }
         page.addView(status, matchWrap())
 
+        val panels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        vlessPanel = createVlessPanel()
+        ikev2Panel = createIkev2Panel()
+        panels.addView(vlessPanel, matchWrap())
+        panels.addView(ikev2Panel, matchWrap())
+        page.addView(panels, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        setContentView(page)
+
+        vlessTab.setOnClickListener { selectTab(TAB_VLESS, true) }
+        ikev2Tab.setOnClickListener { selectTab(TAB_IKEV2, true) }
+        defaultTabCheck.setOnCheckedChangeListener { _, checked ->
+            if (checked) preferences.edit().putString(KEY_DEFAULT_TAB, selectedTab()).apply()
+            else preferences.edit().remove(KEY_DEFAULT_TAB).apply()
+        }
+
+        val initialTab = preferences.getString(KEY_DEFAULT_TAB, TAB_VLESS) ?: TAB_VLESS
+        selectTab(initialTab, false)
+    }
+
+    private fun createVlessPanel(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         configInput = EditText(this).apply {
             hint = "Вставь сюда Xray JSON-конфигурацию"
             setHintTextColor(Color.rgb(105, 118, 137))
@@ -68,33 +124,119 @@ class MainActivity : Activity() {
             setPadding(14, 14, 14, 14)
             setBackgroundColor(Color.rgb(25, 31, 42))
         }
-        page.addView(configInput, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        panel.addView(configInput, matchWrap())
 
-        val paste = makeButton("ВСТАВИТЬ ИЗ БУФЕРА")
-        paste.setOnClickListener { pasteClipboard() }
-        page.addView(paste, buttonParams())
+        panel.addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply {
+            setOnClickListener { pasteClipboard() }
+        }, buttonParams())
+        panel.addView(makeButton("ПРОВЕРИТЬ КОНФИГУРАЦИЮ").apply {
+            setOnClickListener { validateConfig() }
+        }, buttonParams())
+        panel.addView(makeButton("ПОДКЛЮЧИТЬСЯ").apply {
+            setOnClickListener { requestVpnPermissionAndStart() }
+        }, buttonParams())
+        return panel
+    }
 
-        val validate = makeButton("ПРОВЕРИТЬ КОНФИГУРАЦИЮ")
-        validate.setOnClickListener { validateConfig() }
-        page.addView(validate, buttonParams())
+    private fun createIkev2Panel(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
 
-        val connect = makeButton("ПОДКЛЮЧИТЬСЯ")
-        connect.setOnClickListener {
-            Toast.makeText(this, "Сначала необходимо подключить libXray engine. Эта сборка не поднимает туннель.", Toast.LENGTH_LONG).show()
+            addView(TextView(this@MainActivity).apply {
+                text = "IKEv2 / IPsec"
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                setPadding(0, 8, 0, 8)
+            }, matchWrap())
+
+            addView(TextView(this@MainActivity).apply {
+                text = "Подключение будет работать через системный VPN-механизм Android. Поддержка профиля и аутентификации сейчас в разработке."
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, 14)
+            }, matchWrap())
+
+            addView(makeField("Адрес сервера"))
+            addView(makeField("Идентификатор сервера / Remote ID"))
+            addView(makeField("Имя пользователя"))
+            addView(makeField("Пароль", password = true))
+
+            addView(TextView(this@MainActivity).apply {
+                text = "Пока нельзя подключаться: сначала добавим безопасное хранение профиля, проверку сертификата сервера и системное подтверждение Android."
+                textSize = 11f
+                setTextColor(Color.rgb(255, 190, 90))
+                setPadding(0, 12, 0, 0)
+            }, matchWrap())
         }
-        page.addView(connect, buttonParams())
+    }
 
-        val note = TextView(this).apply {
-            text = "Версия 0.3.0 • тестовая сборка интерфейса"
-            textSize = 10f
-            setTextColor(Color.rgb(91, 103, 121))
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
+    private fun makeField(hintText: String, password: Boolean = false): EditText =
+        EditText(this).apply {
+            hint = hintText
+            setHintTextColor(Color.rgb(105, 118, 137))
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setSingleLine(true)
+            inputType = if (password) {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            } else {
+                android.text.InputType.TYPE_CLASS_TEXT
+            }
+            setPadding(14, 8, 14, 8)
+            setBackgroundColor(Color.rgb(25, 31, 42))
+            layoutParams = buttonParams()
         }
-        page.addView(note, matchWrap())
-        setContentView(page)
+
+    private fun selectTab(tab: String, userInitiated: Boolean) {
+        val isVless = tab == TAB_VLESS
+        vlessPanel.visibility = if (isVless) View.VISIBLE else View.GONE
+        ikev2Panel.visibility = if (isVless) View.GONE else View.VISIBLE
+        vlessTab.alpha = if (isVless) 1f else 0.55f
+        ikev2Tab.alpha = if (isVless) 0.55f else 1f
+        defaultTabCheck.setOnCheckedChangeListener(null)
+        defaultTabCheck.isChecked = preferences.getString(KEY_DEFAULT_TAB, TAB_VLESS) == tab
+        defaultTabCheck.setOnCheckedChangeListener { _, checked ->
+            if (checked) preferences.edit().putString(KEY_DEFAULT_TAB, selectedTab()).apply()
+            else preferences.edit().remove(KEY_DEFAULT_TAB).apply()
+        }
+        if (userInitiated && defaultTabCheck.isChecked) {
+            preferences.edit().putString(KEY_DEFAULT_TAB, tab).apply()
+        }
+    }
+
+    private fun selectedTab(): String =
+        if (ikev2Panel.visibility == View.VISIBLE) TAB_IKEV2 else TAB_VLESS
+
+    private fun requestVpnPermissionAndStart() {
+        val raw = configInput.text.toString()
+        try {
+            XrayConfigValidator.validate(raw)
+        } catch (error: Exception) {
+            Toast.makeText(this, "Сначала проверь конфигурацию: " + error.message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) startActivityForResult(permissionIntent, vpnPermissionRequest)
+        else startVpnService(raw)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == vpnPermissionRequest) {
+            if (resultCode == RESULT_OK) startVpnService(configInput.text.toString())
+            else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
+        }
+    }
+
+    private fun startVpnService(raw: String) {
+        startForegroundService(Intent(this, JuniVpnService::class.java).apply {
+            action = JuniVpnService.ACTION_START
+            putExtra(JuniVpnService.EXTRA_CONFIG, raw)
+        })
+        status.text = "ЗАПУСК ТУННЕЛЯ..."
+        status.setTextColor(Color.rgb(255, 190, 90))
     }
 
     private fun pasteClipboard() {
@@ -109,14 +251,12 @@ class MainActivity : Activity() {
 
     private fun validateConfig() {
         try {
-            val root = JSONObject(configInput.text.toString())
-            require(root.has("outbounds")) { "В JSON отсутствует outbounds" }
-            require(root.getJSONArray("outbounds").length() > 0) { "Список outbounds пуст" }
-            status.text = "JSON ПРОВЕРЕН • ДВИЖОК НЕ ПОДКЛЮЧЁН"
+            XrayConfigValidator.validate(configInput.text.toString())
+            status.text = "VLESS + REALITY ПРОВЕРЕН • НЕ ПОДКЛЮЧЕНО"
             status.setTextColor(Color.rgb(255, 190, 90))
-            Toast.makeText(this, "Структура JSON выглядит корректно", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Профиль VLESS + REALITY прошёл проверку", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "Ошибка JSON: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Ошибка конфигурации: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -134,5 +274,12 @@ class MainActivity : Activity() {
 
     private fun buttonParams() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { topMargin = 10 }
+    ).apply { topMargin = 8 }
+
+    companion object {
+        private const val PREFERENCES = "juni_preferences"
+        private const val KEY_DEFAULT_TAB = "default_protocol_tab"
+        private const val TAB_VLESS = "vless"
+        private const val TAB_IKEV2 = "ikev2"
+    }
 }

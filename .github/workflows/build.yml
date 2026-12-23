@@ -52,6 +52,21 @@ jobs:
           unzip -p "$archive" "$aar_path" > app/libs/libXray.aar
           test -s app/libs/libXray.aar
 
+      - name: Inspect generated libXray Android API
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -p app/libs/libXray.aar classes.jar > "$RUNNER_TEMP/libxray-classes.jar"
+          echo "=== Generated classes ==="
+          jar tf "$RUNNER_TEMP/libxray-classes.jar" | grep -E '(^|/)(LibXray|.*Controller|.*Finder|.*Admission).*class$' || true
+          echo "=== Main binding ==="
+          javap -classpath "$RUNNER_TEMP/libxray-classes.jar" -public libXray.LibXray
+          echo "=== Android callback bindings ==="
+          while IFS= read -r class_name; do
+            echo "--- $class_name"
+            javap -classpath "$RUNNER_TEMP/libxray-classes.jar" -public "$class_name" || true
+          done < <(jar tf "$RUNNER_TEMP/libxray-classes.jar" | grep -E '(^|/)(DialerController|ProcessFinder|TunFlowAdmission)[.]class$' | sed 's#/#.#g;s#[.]class$##')
+
       - name: Install Android platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
