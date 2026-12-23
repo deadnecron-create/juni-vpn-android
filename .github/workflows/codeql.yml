@@ -27,10 +27,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 9.9.3
+      - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "9.9.3"
+          gradle-version: "9.6.0"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -57,7 +57,7 @@ jobs:
           test -s app/libs/libXray.aar
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
