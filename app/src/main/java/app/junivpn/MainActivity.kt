@@ -18,11 +18,17 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import android.widget.Toast
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
+    private val profileStore by lazy { EncryptedProfileStore(this) }
+    private val profiles = mutableListOf<VlessProfile>()
+    private var selectedProfileId: String? = null
+    private var loadedConfigSnapshot = ""
+    private lateinit var profileList: LinearLayout
 
     private lateinit var status: TextView
     private lateinit var configInput: EditText
@@ -153,12 +159,28 @@ class MainActivity : Activity() {
 
         val initialTab = preferences.getString(KEY_DEFAULT_TAB, TAB_VLESS) ?: TAB_VLESS
         selectTab(initialTab, false)
+        loadProfiles()
     }
 
     private fun createVlessPanel(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        profileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val profileScroll = ScrollView(this).apply {
+            addView(profileList, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        panel.addView(TextView(this).apply {
+            text = "СОХРАНЁННЫЕ ПРОФИЛИ"
+            textSize = 10f
+            setTextColor(Color.rgb(133, 147, 168))
+        }, matchWrap())
+        panel.addView(profileScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        panel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply {
+            setOnClickListener { addProfile() }
+        }, buttonParams())
         val editorFrame = android.widget.FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(25, 31, 42))
         }
@@ -204,6 +226,9 @@ class MainActivity : Activity() {
 
         panel.addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply {
             setOnClickListener { pasteClipboard() }
+        }, buttonParams())
+        panel.addView(makeButton("СОХРАНИТЬ ПРОФИЛЬ").apply {
+            setOnClickListener { saveCurrentProfile() }
         }, buttonParams())
         panel.addView(makeButton("ПРОВЕРИТЬ КОНФИГУРАЦИЮ").apply {
             setOnClickListener { validateConfig() }
@@ -347,6 +372,10 @@ class MainActivity : Activity() {
 
     private fun requestVpnPermissionAndStart() {
         val raw = configInput.text.toString()
+        if (selectedProfileId == null || isEditorDirty()) {
+            Toast.makeText(this, "Сначала сохраните текущий профиль", Toast.LENGTH_LONG).show()
+            return
+        }
         try {
             XrayConfigValidator.validate(raw)
         } catch (error: Exception) {
@@ -411,6 +440,201 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+
+    private fun loadProfiles() {
+        try {
+            profiles.clear()
+            profiles.addAll(profileStore.load())
+            val preferred = preferences.getString(KEY_DEFAULT_PROFILE, null)
+            selectedProfileId = profiles.firstOrNull { it.id == preferred }?.id ?: profiles.firstOrNull()?.id
+            val selected = profiles.firstOrNull { it.id == selectedProfileId }
+            configInput.setText(selected?.json.orEmpty())
+            loadedConfigSnapshot = configInput.text.toString()
+            renderProfiles()
+        } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Ошибка чтения профилей", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun isEditorDirty() = configInput.text.toString() != loadedConfigSnapshot
+
+    private fun renderProfiles() {
+        profileList.removeAllViews()
+        profiles.forEach { profile ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(8, 2, 4, 2)
+                setBackgroundColor(if (profile.id == selectedProfileId) Color.rgb(34, 48, 65) else Color.rgb(20, 26, 36))
+            }
+            val name = TextView(this).apply {
+                text = profile.name
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setPadding(8, 8, 8, 8)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setOnClickListener { selectProfile(profile.id) }
+                setOnLongClickListener { showProfileActions(profile); true }
+            }
+            row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val defaultCheck = CheckBox(this).apply {
+                text = "По умолчанию"
+                textSize = 10f
+                setTextColor(Color.rgb(190, 201, 216))
+                isChecked = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) preferences.edit().putString(KEY_DEFAULT_PROFILE, profile.id).apply()
+                    else if (preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id) preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
+                    renderProfiles()
+                }
+            }
+            row.addView(defaultCheck)
+            row.setOnClickListener { selectProfile(profile.id) }
+            row.setOnLongClickListener { showProfileActions(profile); true }
+            profileList.addView(row, matchWrap())
+        }
+    }
+
+    private fun selectProfile(id: String) {
+        if (id == selectedProfileId) return
+        if (isEditorDirty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Несохранённые изменения")
+                .setMessage("Сохранить текущие изменения перед переключением профиля?")
+                .setPositiveButton("СОХРАНИТЬ") { _, _ -> saveCurrentProfile { selectProfile(id) } }
+                .setNegativeButton("Отбросить") { _, _ -> loadProfileIntoEditor(id) }
+                .setNeutralButton("Отмена", null)
+                .show()
+        } else loadProfileIntoEditor(id)
+    }
+
+    private fun loadProfileIntoEditor(id: String) {
+        val profile = profiles.firstOrNull { it.id == id } ?: return
+        selectedProfileId = id
+        configInput.setText(profile.json)
+        loadedConfigSnapshot = profile.json
+        renderProfiles()
+    }
+
+    private fun addProfile() {
+        if (isEditorDirty() && configInput.text.isNotBlank()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Несохранённые изменения")
+                .setMessage("Сохранить текущие изменения перед добавлением профиля?")
+                .setPositiveButton("СОХРАНИТЬ") { _, _ -> saveCurrentProfile { startNewProfile() } }
+                .setNegativeButton("Отбросить") { _, _ -> startNewProfile() }
+                .setNeutralButton("Отмена", null)
+                .show()
+        } else startNewProfile()
+    }
+
+    private fun startNewProfile() {
+        selectedProfileId = null
+        configInput.setText("")
+        loadedConfigSnapshot = ""
+        renderProfiles()
+        configInput.requestFocus()
+    }
+
+    private fun saveCurrentProfile(afterSave: (() -> Unit)? = null) {
+        val raw = configInput.text.toString()
+        try {
+            XrayConfigValidator.validate(raw)
+            val existing = profiles.firstOrNull { it.id == selectedProfileId }
+            val input = EditText(this).apply {
+                setText(existing?.name ?: suggestedProfileName(raw))
+                setSingleLine(true)
+                setSelection(text.length)
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Имя профиля")
+                .setMessage("Предложенное имя можно изменить.")
+                .setView(input)
+                .setPositiveButton("СОХРАНИТЬ") { _, _ ->
+                    val name = input.text.toString().trim()
+                    if (name.isBlank()) {
+                        Toast.makeText(this, "Имя профиля не может быть пустым", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    val profile = VlessProfile(existing?.id ?: java.util.UUID.randomUUID().toString(), name, raw)
+                    if (existing == null) profiles.add(profile)
+                    else profiles[profiles.indexOfFirst { it.id == existing.id }] = profile
+                    try {
+                        profileStore.save(profiles)
+                        selectedProfileId = profile.id
+                        loadedConfigSnapshot = raw
+                        if (preferences.getString(KEY_DEFAULT_PROFILE, null) == null) preferences.edit().putString(KEY_DEFAULT_PROFILE, profile.id).apply()
+                        renderProfiles()
+                        Toast.makeText(this, "Профиль сохранён", Toast.LENGTH_SHORT).show()
+                        afterSave?.invoke()
+                    } catch (error: Exception) {
+                        Toast.makeText(this, error.message ?: "Не удалось сохранить профиль", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("ОТМЕНА", null)
+                .show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Некорректный профиль: " + error.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showProfileActions(profile: VlessProfile) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(profile.name)
+            .setItems(arrayOf("Переименовать", "Удалить")) { _, which ->
+                if (which == 0) renameProfile(profile) else deleteProfile(profile)
+            }
+            .show()
+    }
+
+    private fun renameProfile(profile: VlessProfile) {
+        val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Переименовать профиль")
+            .setView(input)
+            .setPositiveButton("СОХРАНИТЬ") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotBlank()) {
+                    val index = profiles.indexOfFirst { it.id == profile.id }
+                    if (index >= 0) {
+                        profiles[index] = profile.copy(name = name)
+                        persistProfiles()
+                    }
+                }
+            }
+            .setNegativeButton("ОТМЕНА", null)
+            .show()
+    }
+
+    private fun deleteProfile(profile: VlessProfile) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Удалить профиль?")
+            .setMessage("Профиль «" + profile.name + "» будет удалён с устройства.")
+            .setPositiveButton("УДАЛИТЬ") { _, _ ->
+                profiles.removeAll { it.id == profile.id }
+                if (preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id) preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
+                if (selectedProfileId == profile.id) {
+                    val next = profiles.firstOrNull()
+                    selectedProfileId = next?.id
+                    configInput.setText(next?.json.orEmpty())
+                    loadedConfigSnapshot = configInput.text.toString()
+                }
+                persistProfiles()
+            }
+            .setNegativeButton("ОТМЕНА", null)
+            .show()
+    }
+
+    private fun persistProfiles() {
+        try {
+            profileStore.save(profiles)
+            renderProfiles()
+        } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Ошибка сохранения", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun pasteClipboard() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
@@ -451,6 +675,7 @@ class MainActivity : Activity() {
     companion object {
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
+        private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
         private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val TAB_VLESS = "vless"
