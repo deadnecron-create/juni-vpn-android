@@ -68,7 +68,7 @@ jobs:
           done < <(jar tf "$RUNNER_TEMP/libxray-classes.jar" | grep -E '(^|/)(DialerController|ProcessFinder|TunFlowAdmission)[.]class$' | sed 's#/#.#g;s#[.]class$##')
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37" "build-tools;36.0.0"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
