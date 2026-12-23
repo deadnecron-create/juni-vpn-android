@@ -36,7 +36,7 @@ jobs:
         run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath --write-locks
 
       - name: Upload generated dependency lockfile
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: osv-gradle-lockfiles
           path: app/gradle.lockfile

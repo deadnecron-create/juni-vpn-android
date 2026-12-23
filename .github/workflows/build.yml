@@ -74,7 +74,7 @@ jobs:
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: JuniVPN-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
