@@ -23,10 +23,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.13
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.9.3"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -68,7 +68,7 @@ jobs:
           done < <(jar tf "$RUNNER_TEMP/libxray-classes.jar" | grep -E '(^|/)(DialerController|ProcessFinder|TunFlowAdmission)[.]class$' | sed 's#/#.#g;s#[.]class$##')
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;37.0.0"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
