@@ -99,6 +99,7 @@ class JuniVpnService : VpnService() {
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
+                DiagnosticLog.append(this, "DNS_POLICY", "Android VPN DNS: $DNS_IPV4; IPv4 default route=0.0.0.0/0; IPv6 default route=::/0")
                 val builder = Builder()
                     .setSession("Juni VPN")
                     .setMtu(1500)
@@ -110,12 +111,14 @@ class JuniVpnService : VpnService() {
 
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
-                DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}")
+                DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}; Android DNS=$DNS_IPV4; IPv4 и IPv6 default routes добавлены")
                 tun = established
 
                 val client = LibXrayClient(this)
                 engine = client
+                DiagnosticLog.append(this, "DNS_POLICY", "Подготовка process-wide DNS resolver libXray: $DNS_IPV4:53")
                 client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
+                DiagnosticLog.append(this, "DNS_POLICY", "libXray DNS resolver подготовлен; DNS-сокеты должны проходить через VpnService.protect()")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
@@ -125,6 +128,7 @@ class JuniVpnService : VpnService() {
                     "Xray не перешёл в состояние running"
                 }
 
+                DiagnosticLog.append(this, "DNS_POLICY", "Xray запущен. Это подтверждает настройку DNS resolver libXray, но не доказывает отсутствие DNS-утечек приложений; требуется проверка трафика.")
                 workerActive = false
                 resetTrafficCounters()
                 publishState(STATE_CONNECTED, "VPN подключён")
