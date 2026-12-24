@@ -285,6 +285,11 @@ class JuniVpnService : VpnService() {
     }
 
     private fun publishState(state: String, message: String) {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putString(KEY_LAST_STATE, state)
+            .putString(KEY_LAST_MESSAGE, message)
+            .putLong(KEY_LAST_STATE_AT, System.currentTimeMillis())
+            .apply()
         sendBroadcast(
             Intent(ACTION_STATUS).setPackage(packageName)
                 .putExtra(EXTRA_STATE, state)
@@ -340,6 +345,9 @@ class JuniVpnService : VpnService() {
         private const val RETRY_DELAY_MS = 2_000L
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_LAST_STATE = "vpn_last_state"
+        private const val KEY_LAST_MESSAGE = "vpn_last_message"
+        private const val KEY_LAST_STATE_AT = "vpn_last_state_at"
         private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val DNS_IPV4 = "1.1.1.1"
         private const val CHANNEL_ID = "juni_vpn_status"
