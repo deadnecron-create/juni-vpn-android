@@ -569,7 +569,7 @@ class MainActivity : Activity() {
             XrayConfigValidator.validate(config)
             val duplicate = findDuplicateProfile(config)
             if (duplicate != null) {
-                confirmProfileUpdate(duplicate, raw, afterSave)
+                confirmProfileUpdate(duplicate, config, afterSave)
                 return
             }
             val suggestedName = runCatching { suggestedProfileName(config) }.getOrDefault("Новый профиль")
