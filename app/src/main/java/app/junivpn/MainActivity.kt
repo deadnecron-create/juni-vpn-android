@@ -208,7 +208,6 @@ class MainActivity : Activity() {
     }
 
     private fun showSettingsDialog() {
-    private fun showSettingsDialog() {
         val input = EditText(this).apply {
             setText(preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL))
             hint = "https://ya.ru/"
