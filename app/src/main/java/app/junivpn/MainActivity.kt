@@ -149,18 +149,29 @@ class MainActivity : Activity() {
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
     }
 
-    private fun decodeConfigInput(raw: String): String {
+    private fun decodeProfilePayload(raw: String): Pair<String?, String> {
         val value = raw.trim()
-        if (value.startsWith("{")) return value
-        val compact = value.filterNot { it.isWhitespace() }
-        val decoded = runCatching {
-            android.util.Base64.decode(compact, android.util.Base64.DEFAULT)
-        }.recoverCatching {
-            android.util.Base64.decode(compact, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
-        }.getOrThrow().toString(Charsets.UTF_8).trim()
-        if (!decoded.startsWith("{")) throw IllegalArgumentException("Текст не похож на JSON или Base64 с JSON внутри")
-        return decoded
+        val decoded = if (value.startsWith("{")) value else {
+            val compact = value.filterNot { it.isWhitespace() }
+            runCatching { android.util.Base64.decode(compact, android.util.Base64.DEFAULT) }
+                .recoverCatching { android.util.Base64.decode(compact, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
+                .getOrThrow().toString(Charsets.UTF_8).trim()
+        }
+        val root = org.json.JSONObject(decoded)
+        if (root.optBoolean("juniProfile", false)) {
+            val config = root.opt("config")
+            val configJson = when (config) {
+                is org.json.JSONObject -> config.toString()
+                is String -> config
+                else -> throw IllegalArgumentException("В экспортированном профиле отсутствует конфигурация")
+            }
+            return root.optString("profileName").takeIf { it.isNotBlank() } to configJson
+        }
+        return null to decoded
     }
+
+    private fun decodeConfigInput(raw: String): String = decodeProfilePayload(raw).second
+
     private fun createEditorFrame(input: EditText): View {
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.rgb(25, 31, 42)) }
         val scroll = ScrollView(this).apply {
@@ -572,7 +583,7 @@ class MainActivity : Activity() {
                 confirmProfileUpdate(duplicate, config, afterSave)
                 return
             }
-            val suggestedName = runCatching { suggestedProfileName(config) }.getOrDefault("Новый профиль")
+            val suggestedName = decodeProfilePayload(raw).first ?: runCatching { suggestedProfileName(config) }.getOrDefault("Новый профиль")
             val input = EditText(this).apply { setText(suggestedName); setSingleLine(true); setSelection(text.length) }
             android.app.AlertDialog.Builder(this).setTitle("Имя профиля")
                 .setMessage("Предложенное имя можно изменить.").setView(input)
@@ -611,8 +622,13 @@ class MainActivity : Activity() {
     }
 
     private fun exportProfileBase64(profile: VlessProfile) {
+        val payload = org.json.JSONObject().apply {
+            put("juniProfile", true)
+            put("profileName", profile.name)
+            put("config", org.json.JSONObject(profile.json))
+        }.toString()
         val encoded = android.util.Base64.encodeToString(
-            profile.json.toByteArray(Charsets.UTF_8),
+            payload.toByteArray(Charsets.UTF_8),
             android.util.Base64.NO_WRAP
         )
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
