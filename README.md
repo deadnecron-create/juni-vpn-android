@@ -20,6 +20,8 @@ Juni VPN is an Android VPN client under active development. The current source i
 
 ## Build
 
+For the one-time Windows release-signing setup and first signed installation, see [INSTRUCTIONS.md](INSTRUCTIONS.md).
+
 ### GitHub Actions
 
 1. Open **Actions** in the repository.
