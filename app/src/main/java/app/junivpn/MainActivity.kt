@@ -51,6 +51,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Do not show a previous app session when the UI is opened again.
+        DiagnosticLog.clear(this)
         window.statusBarColor = Color.rgb(13, 16, 23)
         window.navigationBarColor = Color.rgb(13, 16, 23)
 
@@ -376,6 +378,11 @@ class MainActivity : Activity() {
     override fun onPause() {
         runCatching { unregisterReceiver(vpnStatusReceiver) }
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) DiagnosticLog.clear(this)
+        super.onDestroy()
     }
 
 
