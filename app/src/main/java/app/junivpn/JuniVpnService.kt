@@ -241,10 +241,21 @@ class JuniVpnService : VpnService() {
     }
 
     private fun updateTrafficNotification() {
-        val iface = trafficInterface ?: findTunInterface()?.also { trafficInterface = it } ?: return
-        val stats = File("/sys/class/net/$iface/statistics")
-        val rx = runCatching { File(stats, "rx_bytes").readText().trim().toLong() }.getOrNull() ?: return
-        val tx = runCatching { File(stats, "tx_bytes").readText().trim().toLong() }.getOrNull() ?: return
+        val iface = trafficInterface ?: findTunInterface()?.also { trafficInterface = it }
+        if (iface == null) {
+            DiagnosticLog.append(this, "TRAFFIC", "TUN-интерфейс не найден для чтения счётчиков")
+            return
+        }
+        // Prefer Android's TrafficStats API; fall back to sysfs for devices that
+        // expose per-interface counters there but not through TrafficStats.
+        val rx = android.net.TrafficStats.getRxBytes(iface).takeIf { it >= 0L }
+            ?: readInterfaceCounter(iface, "rx_bytes")
+        val tx = android.net.TrafficStats.getTxBytes(iface).takeIf { it >= 0L }
+            ?: readInterfaceCounter(iface, "tx_bytes")
+        if (rx == null || tx == null) {
+            DiagnosticLog.append(this, "TRAFFIC", "Не удалось прочитать счётчики TUN-интерфейса $iface")
+            return
+        }
         val now = System.currentTimeMillis()
         val elapsed = (now - lastTrafficAt).coerceAtLeast(1L) / 1000.0
         val down = if (lastRx == 0L) 0L else ((rx - lastRx).coerceAtLeast(0L) / elapsed).toLong()
@@ -254,6 +265,10 @@ class JuniVpnService : VpnService() {
         lastTrafficAt = now
         publishConnectedNotification(down, up)
     }
+
+    private fun readInterfaceCounter(iface: String, counter: String): Long? = runCatching {
+        File("/sys/class/net/$iface/statistics/$counter").readText().trim().toLong()
+    }.getOrNull()
 
     private fun findTunInterface(): String? = runCatching {
         java.net.NetworkInterface.getNetworkInterfaces().toList()
@@ -270,11 +285,12 @@ class JuniVpnService : VpnService() {
     }
 
     private fun publishConnectedNotification(download: Long, upload: Long) {
+        val trafficText = "↓ ${formatRate(download)}   ↑ ${formatRate(upload)}"
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("Juni VPN · Подключено")
-            .setContentText(serverAddress)
-            .setSubText("↓ ${formatRate(download)}   ↑ ${formatRate(upload)}")
+            .setContentText("$serverAddress · $trafficText")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$serverAddress\n$trafficText"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
