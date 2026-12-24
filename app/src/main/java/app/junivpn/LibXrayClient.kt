@@ -60,10 +60,10 @@ internal class LibXrayClient(private val vpnService: VpnService) {
     }
 
     fun start(config: JSONObject, tunFd: Int) {
+        // libXray v26.12.22 expects runtime environment values as strings
+        // in the root env object. The TUN fd is passed via xray.tun.fd.
         val env = config.optJSONObject("env") ?: JSONObject().also { config.put("env", it) }
-        val xrayEnv = env.optJSONObject("xray") ?: JSONObject().also { env.put("xray", it) }
-        val tunEnv = xrayEnv.optJSONObject("tun") ?: JSONObject().also { xrayEnv.put("tun", it) }
-        tunEnv.put("fd", tunFd)
+        env.put("xray.tun.fd", tunFd.toString())
 
         // Do not preserve imported local SOCKS/HTTP listeners in a system VPN.
         // The Android TUN is the only inbound this app exposes.
