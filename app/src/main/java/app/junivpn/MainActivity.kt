@@ -141,7 +141,7 @@ class MainActivity : Activity() {
     }
 
     private fun createConfigInput(): EditText = EditText(this).apply {
-        hint = "Вставь сюда Xray JSON-конфигурацию"
+        hint = "Вставь Xray JSON или Base64-конфигурацию"
         setHintTextColor(Color.rgb(105, 118, 137)); setTextColor(Color.WHITE)
         textSize = 12f; gravity = Gravity.TOP; minLines = 7
         setPadding(14, 14, 34, 30); setBackgroundColor(Color.TRANSPARENT)
@@ -149,6 +149,18 @@ class MainActivity : Activity() {
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
     }
 
+    private fun decodeConfigInput(raw: String): String {
+        val value = raw.trim()
+        if (value.startsWith("{")) return value
+        val compact = value.filterNot { it.isWhitespace() }
+        val decoded = runCatching {
+            android.util.Base64.decode(compact, android.util.Base64.DEFAULT)
+        }.recoverCatching {
+            android.util.Base64.decode(compact, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
+        }.getOrThrow().toString(Charsets.UTF_8).trim()
+        if (!decoded.startsWith("{")) throw IllegalArgumentException("Текст не похож на JSON или Base64 с JSON внутри")
+        return decoded
+    }
     private fun createEditorFrame(input: EditText): View {
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.rgb(25, 31, 42)) }
         val scroll = ScrollView(this).apply {
@@ -548,15 +560,19 @@ class MainActivity : Activity() {
     }
 
     private fun saveNewProfile(raw: String, afterSave: (() -> Unit)? = null) {
+        val config = try { decodeConfigInput(raw) } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Не удалось декодировать конфигурацию", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно. Данные не будут перезаписаны.", Toast.LENGTH_LONG).show(); return }
         try {
-            XrayConfigValidator.validate(raw)
-            val duplicate = findDuplicateProfile(raw)
+            XrayConfigValidator.validate(config)
+            val duplicate = findDuplicateProfile(config)
             if (duplicate != null) {
                 confirmProfileUpdate(duplicate, raw, afterSave)
                 return
             }
-            val suggestedName = runCatching { suggestedProfileName(raw) }.getOrDefault("Новый профиль")
+            val suggestedName = runCatching { suggestedProfileName(config) }.getOrDefault("Новый профиль")
             val input = EditText(this).apply { setText(suggestedName); setSingleLine(true); setSelection(text.length) }
             android.app.AlertDialog.Builder(this).setTitle("Имя профиля")
                 .setMessage("Предложенное имя можно изменить.").setView(input)
@@ -564,7 +580,7 @@ class MainActivity : Activity() {
                     val name = input.text.toString().trim()
                     if (name.isBlank()) { Toast.makeText(this, "Имя профиля не может быть пустым", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                     val previousProfiles = profiles.toList()
-                    val profile = VlessProfile(java.util.UUID.randomUUID().toString(), name, raw)
+                    val profile = VlessProfile(java.util.UUID.randomUUID().toString(), name, config)
                     profiles.add(profile)
                     try {
                         profileStore.save(profiles); selectedProfileId = profile.id
@@ -624,14 +640,18 @@ class MainActivity : Activity() {
     }
 
     private fun updateProfileConfig(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
+        val config = try { decodeConfigInput(raw) } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Не удалось декодировать конфигурацию", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
         try {
-            XrayConfigValidator.validate(raw)
-            if (canonicalJson(profile.json) == canonicalJson(raw)) {
+            XrayConfigValidator.validate(config)
+            if (canonicalJson(profile.json) == canonicalJson(config)) {
                 Toast.makeText(this, "Конфигурация не изменилась", Toast.LENGTH_SHORT).show()
                 return
             }
-            val duplicate = findDuplicateProfile(raw, excludeId = profile.id)
+            val duplicate = findDuplicateProfile(config, excludeId = profile.id)
             if (duplicate != null) {
                 confirmProfileUpdate(duplicate, raw, afterSave)
                 return
@@ -639,7 +659,7 @@ class MainActivity : Activity() {
             val previousProfiles = profiles.toList()
             val index = profiles.indexOfFirst { it.id == profile.id }
             if (index < 0) return
-            profiles[index] = profile.copy(json = raw)
+            profiles[index] = profile.copy(json = config)
             if (persistProfiles(previousProfiles)) {
                 Toast.makeText(this, "Конфигурация профиля обновлена", Toast.LENGTH_SHORT).show()
                 afterSave?.invoke()
