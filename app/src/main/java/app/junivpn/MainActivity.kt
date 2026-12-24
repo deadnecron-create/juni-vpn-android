@@ -599,16 +599,26 @@ class MainActivity : Activity() {
     private fun showProfileActions(profile: VlessProfile) {
         android.app.AlertDialog.Builder(this)
             .setTitle(profile.name)
-            .setItems(arrayOf("Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
+            .setItems(arrayOf("Экспортировать Base64 в буфер", "Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
                 when (which) {
-                    0 -> renameProfile(profile)
-                    1 -> editProfileConfig(profile)
-                    2 -> deleteProfile(profile)
+                    0 -> exportProfileBase64(profile)
+                    1 -> renameProfile(profile)
+                    2 -> editProfileConfig(profile)
+                    3 -> deleteProfile(profile)
                 }
             }
             .show()
     }
 
+    private fun exportProfileBase64(profile: VlessProfile) {
+        val encoded = android.util.Base64.encodeToString(
+            profile.json.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP
+        )
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
+        Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
+    }
     private fun renameProfile(profile: VlessProfile) {
         val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
         android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
