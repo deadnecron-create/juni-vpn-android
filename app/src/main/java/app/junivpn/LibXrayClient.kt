@@ -13,6 +13,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
     private val apiClass by lazy { Class.forName("libXray.LibXray") }
 
     private fun invoke(method: String, payload: JSONObject = JSONObject()): JSONObject {
+        DiagnosticLog.append(vpnService, "LIBXRAY", "Вызов метода $method")
         val request = JSONObject()
             .put("apiVersion", 3)
             .put("method", method)
@@ -21,6 +22,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
             .invoke(null, request.toString()) as? String
             ?: error("libXray вернул пустой ответ")
         val response = JSONObject(raw)
+        DiagnosticLog.append(vpnService, "LIBXRAY", "Ответ метода $method: success=${response.optBoolean("success", false)}")
         check(response.optBoolean("success", false)) {
             response.optString("error").ifBlank { "Ошибка libXray: $method" }
         }
@@ -98,6 +100,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         ).optJSONObject("data")?.optJSONArray("results")
             ?.optJSONObject(0)
             ?: error("Проверка соединения не вернула результат")
+        DiagnosticLog.append(vpnService, "PING", "pingBatch result: success=${result.optBoolean("success", false)}")
         check(result.optBoolean("success", false)) {
             "Сервер не ответил на проверочный запрос"
         }
