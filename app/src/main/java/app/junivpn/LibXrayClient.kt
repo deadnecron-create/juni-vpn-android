@@ -74,7 +74,12 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                     .put("tag", "juni-tun")
                     .put("protocol", "tun")
                     .put("port", 0)
-                    .put("settings", JSONObject().put("mtu", 1500))
+                    .put(
+                        "settings",
+                        JSONObject()
+                            .put("name", "juni-tun")
+                            .put("mtu", 1500)
+                    )
             )
         )
         invoke("runXray", JSONObject().put("xrayJson", config.toString()))
