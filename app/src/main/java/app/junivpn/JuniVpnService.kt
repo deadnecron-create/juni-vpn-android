@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
-import android.net.NetworkInterface
 import android.os.Handler
 import android.os.Looper
 import java.io.File
@@ -257,7 +256,7 @@ class JuniVpnService : VpnService() {
     }
 
     private fun findTunInterface(): String? = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList()
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
             .firstOrNull { it.name.startsWith("tun") && it.isUp }?.name
     }.getOrNull()
 
