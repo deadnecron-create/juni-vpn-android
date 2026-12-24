@@ -391,6 +391,17 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val savedState = preferences.getString("vpn_last_state", JuniVpnService.STATE_DISCONNECTED)
+            ?: JuniVpnService.STATE_DISCONNECTED
+        val savedMessage = preferences.getString("vpn_last_message", "VPN отключён") ?: "VPN отключён"
+        val savedAt = preferences.getLong("vpn_last_state_at", 0L)
+        val restoredState = if (
+            savedState == JuniVpnService.STATE_CONNECTING &&
+            System.currentTimeMillis() - savedAt > 120_000L
+        ) JuniVpnService.STATE_DISCONNECTED else savedState
+        applyVpnState(restoredState, if (restoredState == JuniVpnService.STATE_DISCONNECTED && savedState != restoredState) {
+            "Состояние подключения устарело"
+        } else savedMessage)
         val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply { addAction(DiagnosticLog.ACTION_UPDATED) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(vpnStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
