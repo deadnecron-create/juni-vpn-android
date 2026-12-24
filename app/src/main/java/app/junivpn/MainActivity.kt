@@ -24,6 +24,8 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
+    private val notificationPermissionRequest = 4108
+    private var pendingProfileJson: String? = null
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val profileStore by lazy { EncryptedProfileStore(this) }
     private val profiles = mutableListOf<VlessProfile>()
@@ -327,15 +329,58 @@ class MainActivity : Activity() {
         if (profile == null) { Toast.makeText(this, "Сначала добавь профиль", Toast.LENGTH_SHORT).show(); return }
         try { XrayConfigValidator.validate(profile.json) }
         catch (error: Exception) { Toast.makeText(this, "Профиль некорректен: " + error.message, Toast.LENGTH_LONG).show(); return }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingProfileJson = profile.json
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), notificationPermissionRequest)
+            return
+        }
+        continueVpnPermissionAndStart(profile.json)
+    }
+
+    private fun continueVpnPermissionAndStart(raw: String) {
         val permissionIntent = VpnService.prepare(this)
-        if (permissionIntent != null) startActivityForResult(permissionIntent, vpnPermissionRequest) else startVpnService(profile.json)
+        if (permissionIntent != null) {
+            pendingProfileJson = raw
+            startActivityForResult(permissionIntent, vpnPermissionRequest)
+        } else {
+            startVpnService(raw)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != notificationPermissionRequest) return
+        val raw = pendingProfileJson
+        pendingProfileJson = null
+        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED && raw != null) {
+            continueVpnPermissionAndStart(raw)
+        } else {
+            Toast.makeText(this, "Для уведомления о работе VPN разреши уведомления Juni VPN в настройках приложения", Toast.LENGTH_LONG).show()
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Нужны уведомления")
+                .setMessage("Без разрешения Android может не показывать уведомление VPN в шторке. Разреши уведомления Juni VPN в настройках приложения.")
+                .setPositiveButton("ОТКРЫТЬ НАСТРОЙКИ") { _, _ ->
+                    val settingsIntent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:$packageName")
+                    }
+                    startActivity(settingsIntent)
+                }
+                .setNegativeButton("ПОЗЖЕ", null)
+                .show()
+        }
     }
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == vpnPermissionRequest) {
-            if (resultCode == RESULT_OK) profiles.firstOrNull { it.id == selectedProfileId }?.let { startVpnService(it.json) }
+            val raw = pendingProfileJson
+            pendingProfileJson = null
+            if (resultCode == RESULT_OK && raw != null) startVpnService(raw)
             else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
         }
     }
