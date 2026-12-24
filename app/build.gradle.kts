@@ -6,6 +6,19 @@ dependencyLocking {
     lockAllConfigurations()
 }
 
+// Release signing is enabled only when all four values are supplied by the
+// protected CI environment. Debug builds never consume the release key.
+val releaseStoreFile = System.getenv("JUNI_RELEASE_STORE_FILE")
+val releaseStorePassword = System.getenv("JUNI_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("JUNI_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("JUNI_RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "app.junivpn"
     compileSdk = 37
@@ -18,9 +31,23 @@ android {
         versionName = "0.4.0"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
