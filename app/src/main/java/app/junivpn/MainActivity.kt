@@ -378,6 +378,11 @@ class MainActivity : Activity() {
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно. Данные не будут перезаписаны.", Toast.LENGTH_LONG).show(); return }
         try {
             XrayConfigValidator.validate(raw)
+            val duplicate = findDuplicateProfile(raw)
+            if (duplicate != null) {
+                confirmProfileUpdate(duplicate, raw, afterSave)
+                return
+            }
             val suggestedName = runCatching { suggestedProfileName(raw) }.getOrDefault("Новый профиль")
             val input = EditText(this).apply { setText(suggestedName); setSingleLine(true); setSelection(text.length) }
             android.app.AlertDialog.Builder(this).setTitle("Имя профиля")
@@ -405,8 +410,12 @@ class MainActivity : Activity() {
     private fun showProfileActions(profile: VlessProfile) {
         android.app.AlertDialog.Builder(this)
             .setTitle(profile.name)
-            .setItems(arrayOf("Переименовать", "Удалить")) { _, which ->
-                if (which == 0) renameProfile(profile) else deleteProfile(profile)
+            .setItems(arrayOf("Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
+                when (which) {
+                    0 -> renameProfile(profile)
+                    1 -> editProfileConfig(profile)
+                    2 -> deleteProfile(profile)
+                }
             }
             .show()
     }
@@ -421,6 +430,90 @@ class MainActivity : Activity() {
                     if (index >= 0) { profiles[index] = profile.copy(name = name); persistProfiles(previousProfiles) }
                 }
             }.setNegativeButton("ОТМЕНА", null).show()
+    }
+
+    private fun editProfileConfig(profile: VlessProfile) {
+        if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
+        val input = createConfigInput()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
+            addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (280 * resources.displayMetrics.density).toInt()))
+            addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Новая конфигурация: " + profile.name).setView(content)
+            .setNegativeButton("ОТМЕНА", null).setPositiveButton("СОХРАНИТЬ", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                updateProfileConfig(profile, input.text.toString()) { dialog.dismiss() }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun updateProfileConfig(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
+        if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
+        try {
+            XrayConfigValidator.validate(raw)
+            if (canonicalJson(profile.json) == canonicalJson(raw)) {
+                Toast.makeText(this, "Конфигурация не изменилась", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val duplicate = findDuplicateProfile(raw, excludeId = profile.id)
+            if (duplicate != null) {
+                confirmProfileUpdate(duplicate, raw, afterSave)
+                return
+            }
+            val previousProfiles = profiles.toList()
+            val index = profiles.indexOfFirst { it.id == profile.id }
+            if (index < 0) return
+            profiles[index] = profile.copy(json = raw)
+            if (persistProfiles(previousProfiles)) {
+                Toast.makeText(this, "Конфигурация профиля обновлена", Toast.LENGTH_SHORT).show()
+                afterSave?.invoke()
+            }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Некорректная конфигурация: " + (error.message ?: "неизвестная ошибка"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun findDuplicateProfile(raw: String, excludeId: String? = null): VlessProfile? {
+        val candidate = canonicalJson(raw)
+        return profiles.firstOrNull { it.id != excludeId && canonicalJson(it.json) == candidate }
+    }
+
+    private fun confirmProfileUpdate(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Конфигурация уже существует")
+            .setMessage("Такая конфигурация уже сохранена в профиле «" + profile.name + "». Обновить этот профиль?")
+            .setPositiveButton("ОБНОВИТЬ") { _, _ ->
+                val previousProfiles = profiles.toList()
+                val index = profiles.indexOfFirst { it.id == profile.id }
+                if (index >= 0) {
+                    profiles[index] = profile.copy(json = raw)
+                    if (persistProfiles(previousProfiles)) {
+                        selectedProfileId = profile.id
+                        renderProfiles()
+                        Toast.makeText(this, "Профиль «" + profile.name + "» обновлён", Toast.LENGTH_SHORT).show()
+                        afterSave?.invoke()
+                    }
+                }
+            }
+            .setNegativeButton("ОТМЕНА", null)
+            .show()
+    }
+
+    private fun canonicalJson(raw: String): String {
+        val value = org.json.JSONTokener(raw).nextValue()
+        fun normalize(item: Any?): Any? = when (item) {
+            is org.json.JSONObject -> org.json.JSONObject().apply {
+                item.keys().asSequence().toList().sorted().forEach { key -> put(key, normalize(item.get(key))) }
+            }
+            is org.json.JSONArray -> org.json.JSONArray().apply {
+                for (i in 0 until item.length()) put(normalize(item.get(i)))
+            }
+            else -> item
+        }
+        return normalize(value).toString()
     }
 
     private fun deleteProfile(profile: VlessProfile) {
