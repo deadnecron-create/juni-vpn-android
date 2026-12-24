@@ -11,6 +11,8 @@ import java.lang.reflect.Proxy
  */
 internal class LibXrayClient(private val vpnService: VpnService) {
     private val apiClass by lazy { Class.forName("libXray.LibXray") }
+    // Keep the gomobile callback strongly reachable for the lifetime of Xray.
+    private var tunFlowAdmission: Any? = null
 
     private fun invoke(method: String, payload: JSONObject = JSONObject()): JSONObject {
         DiagnosticLog.append(vpnService, "LIBXRAY", "Вызов метода $method")
@@ -50,6 +52,42 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         }
     }
 
+    private fun registerTunFlowDiagnostics() {
+        val admissionType = Class.forName("libXray.TunFlowAdmission")
+        val admission = Proxy.newProxyInstance(
+            admissionType.classLoader,
+            arrayOf(admissionType)
+        ) { _, method, args ->
+            when (method.name) {
+                "admit" -> {
+                    val network = args?.getOrNull(0)?.toString() ?: "unknown"
+                    val sourceIp = args?.getOrNull(1)?.toString() ?: "?"
+                    val sourcePort = (args?.getOrNull(2) as? Number)?.toInt() ?: -1
+                    val destinationIp = args?.getOrNull(3)?.toString() ?: "?"
+                    val destinationPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
+
+                    // Log classic DNS and DNS-over-TLS flows. DoH on TCP/443 is
+                    // intentionally not classified as DNS by port alone.
+                    if (destinationPort == 53 || destinationPort == 853) {
+                        DiagnosticLog.append(
+                            vpnService,
+                            "TUN_DNS",
+                            "$network $sourceIp:$sourcePort -> $destinationIp:$destinationPort; flow admitted"
+                        )
+                    }
+                    true
+                }
+                "toString" -> "JuniVpnTunFlowAdmission"
+                "hashCode" -> System.identityHashCode(this)
+                "equals" -> false
+                else -> false
+            }
+        }
+        apiClass.getMethod("setTunFlowAdmission", admissionType).invoke(null, admission)
+        tunFlowAdmission = admission
+        DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback зарегистрирован; наблюдение UDP/TCP 53 и 853 включено")
+    }
+
     fun prepareDnsAndSocketProtection(dnsEndpoint: String) {
         val controller = dialerController()
         val controllerType = controller.javaClass.interfaces.first()
@@ -58,6 +96,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
             .invoke(null, controller)
         apiClass.getMethod("registerListenerController", controllerType)
             .invoke(null, controller)
+        registerTunFlowDiagnostics()
         DiagnosticLog.append(vpnService, "DNS_POLICY", "Вызов libXray setDNS($dnsEndpoint)")
         try {
             apiClass.getMethod("setDNS", controllerType, String::class.java)
@@ -100,11 +139,18 @@ internal class LibXrayClient(private val vpnService: VpnService) {
             invoke("stopXray")
         } finally {
             try {
-                apiClass.getMethod("resetDNS").invoke(null)
-                DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
-            } catch (error: Throwable) {
-                DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
-                throw error
+                apiClass.getMethod("setTunFlowAdmission", Class.forName("libXray.TunFlowAdmission"))
+                    .invoke(null, null)
+                tunFlowAdmission = null
+                DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback снят")
+            } finally {
+                try {
+                    apiClass.getMethod("resetDNS").invoke(null)
+                    DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
+                } catch (error: Throwable) {
+                    DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
+                    throw error
+                }
             }
         }
     }
