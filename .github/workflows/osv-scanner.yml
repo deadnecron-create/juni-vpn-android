@@ -2,7 +2,7 @@ name: OSV dependency scan
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "chore/android-toolchain-agp-9"]
   pull_request:
     branches: ["main"]
   schedule:
@@ -28,9 +28,9 @@ jobs:
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
 
       - name: Resolve and lock app dependencies
         run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath --write-locks

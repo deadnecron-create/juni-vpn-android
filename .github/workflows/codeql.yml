@@ -2,7 +2,7 @@ name: CodeQL
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "chore/android-toolchain-agp-9"]
   pull_request:
     branches: ["main"]
   schedule:
@@ -27,10 +27,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.13
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -57,7 +57,14 @@ jobs:
           test -s app/libs/libXray.aar
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          # AGP resolves compileSdk 37 as platforms/android-37, while the
+          # SDK repository currently installs the platform as android-37.0.
+          test -d "$ANDROID_HOME/platforms/android-37.0"
+          ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
