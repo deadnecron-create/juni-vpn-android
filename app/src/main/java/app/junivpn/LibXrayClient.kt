@@ -89,6 +89,14 @@ internal class LibXrayClient(private val vpnService: VpnService) {
     }
 
     fun ping(config: JSONObject, timeoutSeconds: Int, url: String): JSONObject {
+        val outbounds = config.optJSONArray("outbounds")
+        val selectedOutbound = (0 until (outbounds?.length() ?: 0))
+            .mapNotNull { index -> outbounds?.optJSONObject(index) }
+            .firstOrNull { it.optString("tag") == "proxy" }
+            ?: outbounds?.optJSONObject(0)
+        val outboundTag = selectedOutbound?.optString("tag")?.ifBlank { "<без тега>" } ?: "<не найден>"
+        val outboundProtocol = selectedOutbound?.optString("protocol") ?: "<неизвестен>"
+        DiagnosticLog.append(vpnService, "PING", "Выбран outbound: tag=$outboundTag; protocol=$outboundProtocol")
         val item = JSONObject()
             .put("xrayJson", config.toString())
         val result = invoke(
@@ -100,9 +108,12 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         ).optJSONObject("data")?.optJSONArray("results")
             ?.optJSONObject(0)
             ?: error("Проверка соединения не вернула результат")
-        DiagnosticLog.append(vpnService, "PING", "pingBatch result: success=${result.optBoolean("success", false)}")
-        check(result.optBoolean("success", false)) {
-            "Сервер не ответил на проверочный запрос"
+        val probeSuccess = result.optBoolean("success", false)
+        val probeDelay = result.optLong("delay", Long.MIN_VALUE)
+        val probeError = result.optString("error").ifBlank { "<нет>" }
+        DiagnosticLog.append(vpnService, "PING", "pingBatch result: success=$probeSuccess; delay=$probeDelay; error=$probeError")
+        check(probeSuccess) {
+            result.optString("error").ifBlank { "Сервер не ответил на проверочный запрос" }
         }
         return result
     }
