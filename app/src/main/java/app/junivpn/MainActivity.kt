@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -23,6 +24,8 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
+    private val notificationPermissionRequest = 4108
+    private var pendingProfileJson: String? = null
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val profileStore by lazy { EncryptedProfileStore(this) }
     private val profiles = mutableListOf<VlessProfile>()
@@ -74,13 +77,16 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(makeButton("⚙").apply {
-            textSize = 22f
-            minWidth = 48
-            setPadding(0, 0, 0, 0)
+        header.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding((8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
             contentDescription = "Настройки"
+            isClickable = true
+            isFocusable = true
             setOnClickListener { showSettingsDialog() }
-        }, LinearLayout.LayoutParams(48, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams((48 * resources.displayMetrics.density).toInt(), (48 * resources.displayMetrics.density).toInt()))
         page.addView(header, matchWrap())
 
         page.addView(TextView(this).apply {
@@ -135,13 +141,36 @@ class MainActivity : Activity() {
     }
 
     private fun createConfigInput(): EditText = EditText(this).apply {
-        hint = "Вставь сюда Xray JSON-конфигурацию"
+        hint = "Вставь Xray JSON или Base64-конфигурацию"
         setHintTextColor(Color.rgb(105, 118, 137)); setTextColor(Color.WHITE)
         textSize = 12f; gravity = Gravity.TOP; minLines = 7
         setPadding(14, 14, 34, 30); setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = true; scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
     }
+
+    private fun decodeProfilePayload(raw: String): Pair<String?, String> {
+        val value = raw.trim()
+        val decoded = if (value.startsWith("{")) value else {
+            val compact = value.filterNot { it.isWhitespace() }
+            runCatching { android.util.Base64.decode(compact, android.util.Base64.DEFAULT) }
+                .recoverCatching { android.util.Base64.decode(compact, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
+                .getOrThrow().toString(Charsets.UTF_8).trim()
+        }
+        val root = org.json.JSONObject(decoded)
+        if (root.optBoolean("juniProfile", false)) {
+            val config = root.opt("config")
+            val configJson = when (config) {
+                is org.json.JSONObject -> config.toString()
+                is String -> config
+                else -> throw IllegalArgumentException("В экспортированном профиле отсутствует конфигурация")
+            }
+            return root.optString("profileName").takeIf { it.isNotBlank() } to configJson
+        }
+        return null to decoded
+    }
+
+    private fun decodeConfigInput(raw: String): String = decodeProfilePayload(raw).second
 
     private fun createEditorFrame(input: EditText): View {
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.rgb(25, 31, 42)) }
@@ -213,31 +242,75 @@ class MainActivity : Activity() {
     }
 
 
+    private var diagnosticExpanded = false
+
     private fun addDiagnosticPanel() {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14, 0, 0) }
-        panel.addView(TextView(this).apply {
-            text = "ДИАГНОСТИКА"; textSize = 10f; letterSpacing = 0.08f
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            setPadding(0, 8, 0, 0)
+        }
+
+        val logContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (diagnosticExpanded) View.VISIBLE else View.GONE
+        }
+        logContent.addView(TextView(this).apply {
+            text = "ДИАГНОСТИКА"
+            textSize = 10f
+            letterSpacing = 0.08f
             setTextColor(Color.rgb(133, 147, 168))
         }, matchWrap())
+
         diagnosticInput = EditText(this).apply {
-            isFocusable = false; isFocusableInTouchMode = false; isCursorVisible = false; keyListener = null
-            setTextIsSelectable(true); textSize = 9f; typeface = android.graphics.Typeface.MONOSPACE
-            gravity = Gravity.TOP; setTextColor(Color.rgb(190, 201, 216))
-            setHintTextColor(Color.rgb(105, 118, 137)); hint = "Здесь появится журнал работы VPN"
-            setPadding(10, 8, 10, 8); setBackgroundColor(Color.rgb(20, 26, 36))
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isCursorVisible = false
+            keyListener = null
+            setTextIsSelectable(true)
+            textSize = 9f
+            typeface = android.graphics.Typeface.MONOSPACE
+            gravity = Gravity.TOP
+            setTextColor(Color.rgb(190, 201, 216))
+            setHintTextColor(Color.rgb(105, 118, 137))
+            hint = "Здесь появится журнал работы VPN"
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.rgb(20, 26, 36))
         }
         val scroll = ScrollView(this).apply {
-            isFillViewport = true; isVerticalScrollBarEnabled = true
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
             addView(diagnosticInput, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        panel.addView(makeButton("СКОПИРОВАТЬ ЛОГ").apply {
+        logContent.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        logContent.addView(makeButton("СКОПИРОВАТЬ ЛОГ").apply {
             setOnClickListener {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Juni VPN diagnostic log", DiagnosticLog.read(this@MainActivity)))
                 Toast.makeText(this@MainActivity, "Лог скопирован", Toast.LENGTH_SHORT).show()
             }
         }, buttonParams())
+
+        panel.addView(logContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val logToggle = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(133, 147, 168))
+            setPadding(12, 8, 12, 4)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                diagnosticExpanded = !diagnosticExpanded
+                logContent.visibility = if (diagnosticExpanded) View.VISIBLE else View.GONE
+                text = if (diagnosticExpanded) "⌃⌃\nСКРЫТЬ ЛОГ" else "⌄⌄\nПОКАЗАТЬ ЛОГ"
+                if (diagnosticExpanded) refreshDiagnosticLog()
+            }
+            text = "⌄⌄\nПОКАЗАТЬ ЛОГ"
+        }
+        panel.addView(logToggle, matchWrap())
+
         vlessPanel.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             topMargin = (8 * resources.displayMetrics.density).toInt()
         })
@@ -323,25 +396,89 @@ class MainActivity : Activity() {
         if (profile == null) { Toast.makeText(this, "Сначала добавь профиль", Toast.LENGTH_SHORT).show(); return }
         try { XrayConfigValidator.validate(profile.json) }
         catch (error: Exception) { Toast.makeText(this, "Профиль некорректен: " + error.message, Toast.LENGTH_LONG).show(); return }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingProfileJson = profile.json
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), notificationPermissionRequest)
+            return
+        }
+        continueVpnPermissionAndStart(profile.json)
+    }
+
+    private fun continueVpnPermissionAndStart(raw: String) {
         val permissionIntent = VpnService.prepare(this)
-        if (permissionIntent != null) startActivityForResult(permissionIntent, vpnPermissionRequest) else startVpnService(profile.json)
+        if (permissionIntent != null) {
+            pendingProfileJson = raw
+            startActivityForResult(permissionIntent, vpnPermissionRequest)
+        } else {
+            startVpnService(raw)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != notificationPermissionRequest) return
+        val raw = pendingProfileJson
+        pendingProfileJson = null
+        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED && raw != null) {
+            continueVpnPermissionAndStart(raw)
+        } else {
+            Toast.makeText(this, "Для уведомления о работе VPN разреши уведомления Juni VPN в настройках приложения", Toast.LENGTH_LONG).show()
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Нужны уведомления")
+                .setMessage("Без разрешения Android может не показывать уведомление VPN в шторке. Разреши уведомления Juni VPN в настройках приложения.")
+                .setPositiveButton("ОТКРЫТЬ НАСТРОЙКИ") { _, _ ->
+                    val settingsIntent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:$packageName")
+                    }
+                    startActivity(settingsIntent)
+                }
+                .setNegativeButton("ПОЗЖЕ", null)
+                .show()
+        }
     }
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == vpnPermissionRequest) {
-            if (resultCode == RESULT_OK) profiles.firstOrNull { it.id == selectedProfileId }?.let { startVpnService(it.json) }
+            val raw = pendingProfileJson
+            pendingProfileJson = null
+            if (resultCode == RESULT_OK && raw != null) startVpnService(raw)
             else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
         }
     }
 
     private fun startVpnService(raw: String) {
         applyVpnState(JuniVpnService.STATE_CONNECTING, "Подготовка подключения…")
-        startForegroundService(Intent(this, JuniVpnService::class.java).apply {
+        val server = extractServerAddress(raw)
+        val serviceIntent = Intent(this, JuniVpnService::class.java).apply {
             action = JuniVpnService.ACTION_START
             putExtra(JuniVpnService.EXTRA_CONFIG, raw)
-        })
+            putExtra(JuniVpnService.EXTRA_SERVER, server)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+    }
+
+    private fun extractServerAddress(raw: String): String {
+        return runCatching {
+            val root = org.json.JSONObject(raw)
+            val outbounds = root.optJSONArray("outbounds") ?: return@runCatching "Сервер не определён"
+            val outbound = (0 until outbounds.length()).mapNotNull { outbounds.optJSONObject(it) }
+                .firstOrNull { it.optString("tag") == "proxy" }
+                ?: (0 until outbounds.length()).mapNotNull { outbounds.optJSONObject(it) }
+                    .firstOrNull { it.optString("protocol") == "vless" }
+            val settings = outbound?.optJSONObject("settings") ?: return@runCatching "Сервер не определён"
+            val vnext = settings.optJSONArray("vnext")?.optJSONObject(0)
+            val servers = settings.optJSONArray("servers")?.optJSONObject(0)
+            vnext?.optString("address")?.takeIf { it.isNotBlank() }
+                ?: servers?.optString("address")?.takeIf { it.isNotBlank() }
+                ?: "Сервер не определён"
+        }.getOrDefault("Сервер не определён")
     }
 
     private fun stopVpnService() {
@@ -366,6 +503,17 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val savedState = preferences.getString("vpn_last_state", JuniVpnService.STATE_DISCONNECTED)
+            ?: JuniVpnService.STATE_DISCONNECTED
+        val savedMessage = preferences.getString("vpn_last_message", "VPN отключён") ?: "VPN отключён"
+        val savedAt = preferences.getLong("vpn_last_state_at", 0L)
+        val restoredState = if (
+            savedState == JuniVpnService.STATE_CONNECTING &&
+            System.currentTimeMillis() - savedAt > 120_000L
+        ) JuniVpnService.STATE_DISCONNECTED else savedState
+        applyVpnState(restoredState, if (restoredState == JuniVpnService.STATE_DISCONNECTED && savedState != restoredState) {
+            "Состояние подключения устарело"
+        } else savedMessage)
         val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply { addAction(DiagnosticLog.ACTION_UPDATED) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(vpnStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -423,15 +571,19 @@ class MainActivity : Activity() {
     }
 
     private fun saveNewProfile(raw: String, afterSave: (() -> Unit)? = null) {
+        val config = try { decodeConfigInput(raw) } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Не удалось декодировать конфигурацию", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно. Данные не будут перезаписаны.", Toast.LENGTH_LONG).show(); return }
         try {
-            XrayConfigValidator.validate(raw)
-            val duplicate = findDuplicateProfile(raw)
+            XrayConfigValidator.validate(config)
+            val duplicate = findDuplicateProfile(config)
             if (duplicate != null) {
-                confirmProfileUpdate(duplicate, raw, afterSave)
+                confirmProfileUpdate(duplicate, config, afterSave)
                 return
             }
-            val suggestedName = runCatching { suggestedProfileName(raw) }.getOrDefault("Новый профиль")
+            val suggestedName = decodeProfilePayload(raw).first ?: runCatching { suggestedProfileName(config) }.getOrDefault("Новый профиль")
             val input = EditText(this).apply { setText(suggestedName); setSingleLine(true); setSelection(text.length) }
             android.app.AlertDialog.Builder(this).setTitle("Имя профиля")
                 .setMessage("Предложенное имя можно изменить.").setView(input)
@@ -439,7 +591,7 @@ class MainActivity : Activity() {
                     val name = input.text.toString().trim()
                     if (name.isBlank()) { Toast.makeText(this, "Имя профиля не может быть пустым", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                     val previousProfiles = profiles.toList()
-                    val profile = VlessProfile(java.util.UUID.randomUUID().toString(), name, raw)
+                    val profile = VlessProfile(java.util.UUID.randomUUID().toString(), name, config)
                     profiles.add(profile)
                     try {
                         profileStore.save(profiles); selectedProfileId = profile.id
@@ -458,16 +610,31 @@ class MainActivity : Activity() {
     private fun showProfileActions(profile: VlessProfile) {
         android.app.AlertDialog.Builder(this)
             .setTitle(profile.name)
-            .setItems(arrayOf("Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
+            .setItems(arrayOf("Экспорт", "Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
                 when (which) {
-                    0 -> renameProfile(profile)
-                    1 -> editProfileConfig(profile)
-                    2 -> deleteProfile(profile)
+                    0 -> exportProfileBase64(profile)
+                    1 -> renameProfile(profile)
+                    2 -> editProfileConfig(profile)
+                    3 -> deleteProfile(profile)
                 }
             }
             .show()
     }
 
+    private fun exportProfileBase64(profile: VlessProfile) {
+        val payload = org.json.JSONObject().apply {
+            put("juniProfile", true)
+            put("profileName", profile.name)
+            put("config", org.json.JSONObject(profile.json))
+        }.toString()
+        val encoded = android.util.Base64.encodeToString(
+            payload.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP
+        )
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
+        Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
+    }
     private fun renameProfile(profile: VlessProfile) {
         val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
         android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
@@ -499,14 +666,18 @@ class MainActivity : Activity() {
     }
 
     private fun updateProfileConfig(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
+        val config = try { decodeConfigInput(raw) } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Не удалось декодировать конфигурацию", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
         try {
-            XrayConfigValidator.validate(raw)
-            if (canonicalJson(profile.json) == canonicalJson(raw)) {
+            XrayConfigValidator.validate(config)
+            if (canonicalJson(profile.json) == canonicalJson(config)) {
                 Toast.makeText(this, "Конфигурация не изменилась", Toast.LENGTH_SHORT).show()
                 return
             }
-            val duplicate = findDuplicateProfile(raw, excludeId = profile.id)
+            val duplicate = findDuplicateProfile(config, excludeId = profile.id)
             if (duplicate != null) {
                 confirmProfileUpdate(duplicate, raw, afterSave)
                 return
@@ -514,7 +685,7 @@ class MainActivity : Activity() {
             val previousProfiles = profiles.toList()
             val index = profiles.indexOfFirst { it.id == profile.id }
             if (index < 0) return
-            profiles[index] = profile.copy(json = raw)
+            profiles[index] = profile.copy(json = config)
             if (persistProfiles(previousProfiles)) {
                 Toast.makeText(this, "Конфигурация профиля обновлена", Toast.LENGTH_SHORT).show()
                 afterSave?.invoke()

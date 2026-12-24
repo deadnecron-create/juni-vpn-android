@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
+import android.os.Handler
+import android.os.Looper
+import java.io.File
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
@@ -16,6 +19,19 @@ class JuniVpnService : VpnService() {
     @Volatile private var engine: LibXrayClient? = null
     @Volatile private var cancelRequested = false
     @Volatile private var workerActive = false
+    @Volatile private var serverAddress: String = "Сервер не определён"
+    @Volatile private var trafficInterface: String? = null
+    @Volatile private var lastRx = 0L
+    @Volatile private var lastTx = 0L
+    @Volatile private var lastTrafficAt = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val trafficUpdater = object : Runnable {
+        override fun run() {
+            if (engine == null || tun == null || cancelRequested) return
+            updateTrafficNotification()
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -25,6 +41,7 @@ class JuniVpnService : VpnService() {
                     publishState(STATE_CONNECTING, "Подключение уже выполняется")
                     return START_NOT_STICKY
                 }
+                serverAddress = intent.getStringExtra(EXTRA_SERVER).orEmpty().ifBlank { "Сервер не определён" }
                 val json = intent.getStringExtra(EXTRA_CONFIG)
                 if (json.isNullOrBlank()) {
                     publishState(STATE_ERROR, "Конфигурация пуста")
@@ -109,8 +126,11 @@ class JuniVpnService : VpnService() {
                 }
 
                 workerActive = false
-                publishState(STATE_CONNECTED, "Движок запущен. Проверка маршрута ещё не выполнена")
-                publishStatus("VPN запущен. Проверка маршрута ещё не выполнена")
+                resetTrafficCounters()
+                publishState(STATE_CONNECTED, "VPN подключён")
+                publishStatus("Подключено · $serverAddress")
+                mainHandler.removeCallbacks(trafficUpdater)
+                mainHandler.post(trafficUpdater)
                 return
             } catch (error: Throwable) {
                 DiagnosticLog.append(this, "ATTEMPT", "Попытка $attempt завершилась ошибкой", error)
@@ -213,7 +233,78 @@ class JuniVpnService : VpnService() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
+
+    private fun resetTrafficCounters() {
+        lastRx = 0L
+        lastTx = 0L
+        lastTrafficAt = System.currentTimeMillis()
+    }
+
+    private fun updateTrafficNotification() {
+        val iface = trafficInterface ?: findTunInterface()?.also { trafficInterface = it }
+        if (iface == null) {
+            DiagnosticLog.append(this, "TRAFFIC", "TUN-интерфейс не найден для чтения счётчиков")
+            return
+        }
+        // Prefer Android's TrafficStats API; fall back to sysfs for devices that
+        // expose per-interface counters there but not through TrafficStats.
+        val rx = android.net.TrafficStats.getRxBytes(iface).takeIf { it >= 0L }
+            ?: readInterfaceCounter(iface, "rx_bytes")
+        val tx = android.net.TrafficStats.getTxBytes(iface).takeIf { it >= 0L }
+            ?: readInterfaceCounter(iface, "tx_bytes")
+        if (rx == null || tx == null) {
+            DiagnosticLog.append(this, "TRAFFIC", "Не удалось прочитать счётчики TUN-интерфейса $iface")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val elapsed = (now - lastTrafficAt).coerceAtLeast(1L) / 1000.0
+        val down = if (lastRx == 0L) 0L else ((rx - lastRx).coerceAtLeast(0L) / elapsed).toLong()
+        val up = if (lastTx == 0L) 0L else ((tx - lastTx).coerceAtLeast(0L) / elapsed).toLong()
+        lastRx = rx
+        lastTx = tx
+        lastTrafficAt = now
+        publishConnectedNotification(down, up)
+    }
+
+    private fun readInterfaceCounter(iface: String, counter: String): Long? = runCatching {
+        File("/sys/class/net/$iface/statistics/$counter").readText().trim().toLong()
+    }.getOrNull()
+
+    private fun findTunInterface(): String? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .firstOrNull { it.name.startsWith("tun") && it.isUp }?.name
+    }.getOrNull()
+
+    private fun formatRate(bytesPerSecond: Long): String {
+        val value = bytesPerSecond.toDouble()
+        return when {
+            value >= 1_048_576 -> String.format(java.util.Locale.US, "%.1f МБ/с", value / 1_048_576)
+            value >= 1_024 -> String.format(java.util.Locale.US, "%.0f КБ/с", value / 1_024)
+            else -> "$bytesPerSecond Б/с"
+        }
+    }
+
+    private fun publishConnectedNotification(download: Long, upload: Long) {
+        val trafficText = "↓ ${formatRate(download)}   ↑ ${formatRate(upload)}"
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("Juni VPN · Подключено")
+            .setContentText("$serverAddress · $trafficText")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$serverAddress\n$trafficText"))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .addAction(android.R.drawable.ic_media_pause, "Отключить", stopPendingIntent())
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
     private fun publishState(state: String, message: String) {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putString(KEY_LAST_STATE, state)
+            .putString(KEY_LAST_MESSAGE, message)
+            .putLong(KEY_LAST_STATE_AT, System.currentTimeMillis())
+            .apply()
         sendBroadcast(
             Intent(ACTION_STATUS).setPackage(packageName)
                 .putExtra(EXTRA_STATE, state)
@@ -223,6 +314,9 @@ class JuniVpnService : VpnService() {
 
     @Synchronized
     private fun cleanupTunnel() {
+        mainHandler.removeCallbacks(trafficUpdater)
+        trafficInterface = null
+        resetTrafficCounters()
         runCatching { engine?.stop() }
         engine = null
         runCatching { tun?.close() }
@@ -230,7 +324,13 @@ class JuniVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        requestStop()
+        DiagnosticLog.append(this, "VPN", "Android отозвал VPN-разрешение")
+        cancelRequested = true
+        cleanupTunnel()
+        workerActive = false
+        publishState(STATE_DISCONNECTED, "VPN отключён системой")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
         super.onRevoke()
     }
 
@@ -245,6 +345,7 @@ class JuniVpnService : VpnService() {
         const val ACTION_STOP = "app.junivpn.action.STOP"
         const val ACTION_STATUS = "app.junivpn.action.STATUS"
         const val EXTRA_CONFIG = "app.junivpn.extra.CONFIG"
+        const val EXTRA_SERVER = "app.junivpn.extra.SERVER"
         const val EXTRA_STATE = "app.junivpn.extra.STATE"
         const val EXTRA_MESSAGE = "app.junivpn.extra.MESSAGE"
 
@@ -259,6 +360,9 @@ class JuniVpnService : VpnService() {
         private const val RETRY_DELAY_MS = 2_000L
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_LAST_STATE = "vpn_last_state"
+        private const val KEY_LAST_MESSAGE = "vpn_last_message"
+        private const val KEY_LAST_STATE_AT = "vpn_last_state_at"
         private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val DNS_IPV4 = "1.1.1.1"
         private const val CHANNEL_ID = "juni_vpn_status"
