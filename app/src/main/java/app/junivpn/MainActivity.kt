@@ -342,10 +342,31 @@ class MainActivity : Activity() {
 
     private fun startVpnService(raw: String) {
         applyVpnState(JuniVpnService.STATE_CONNECTING, "Подготовка подключения…")
-        startForegroundService(Intent(this, JuniVpnService::class.java).apply {
+        val server = extractServerAddress(raw)
+        val serviceIntent = Intent(this, JuniVpnService::class.java).apply {
             action = JuniVpnService.ACTION_START
             putExtra(JuniVpnService.EXTRA_CONFIG, raw)
-        })
+            putExtra(JuniVpnService.EXTRA_SERVER, server)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+    }
+
+    private fun extractServerAddress(raw: String): String {
+        return runCatching {
+            val root = org.json.JSONObject(raw)
+            val outbounds = root.optJSONArray("outbounds") ?: return@runCatching "Сервер не определён"
+            val outbound = (0 until outbounds.length()).mapNotNull { outbounds.optJSONObject(it) }
+                .firstOrNull { it.optString("tag") == "proxy" }
+                ?: (0 until outbounds.length()).mapNotNull { outbounds.optJSONObject(it) }
+                    .firstOrNull { it.optString("protocol") == "vless" }
+            val settings = outbound?.optJSONObject("settings") ?: return@runCatching "Сервер не определён"
+            val vnext = settings.optJSONArray("vnext")?.optJSONObject(0)
+            val servers = settings.optJSONArray("servers")?.optJSONObject(0)
+            vnext?.optString("address")?.takeIf { it.isNotBlank() }
+                ?: servers?.optString("address")?.takeIf { it.isNotBlank() }
+                ?: "Сервер не определён"
+        }.getOrDefault("Сервер не определён")
     }
 
     private fun stopVpnService() {
