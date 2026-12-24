@@ -281,10 +281,10 @@ class MainActivity : Activity() {
             setOnClickListener {
                 diagnosticExpanded = !diagnosticExpanded
                 logContent.visibility = if (diagnosticExpanded) View.VISIBLE else View.GONE
-                text = if (diagnosticExpanded) "⌃⌃\\nСКРЫТЬ ЛОГ" else "⌄⌄\\nПОКАЗАТЬ ЛОГ"
+                text = if (diagnosticExpanded) "⌃⌃\nСКРЫТЬ ЛОГ" else "⌄⌄\nПОКАЗАТЬ ЛОГ"
                 if (diagnosticExpanded) refreshDiagnosticLog()
             }
-            text = "⌄⌄\\nПОКАЗАТЬ ЛОГ"
+            text = "⌄⌄\nПОКАЗАТЬ ЛОГ"
         }
         panel.addView(logToggle, matchWrap())
 
