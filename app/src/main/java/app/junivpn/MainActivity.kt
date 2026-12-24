@@ -79,12 +79,12 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.ic_settings)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding((8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
             contentDescription = "Настройки"
             isClickable = true
             isFocusable = true
             setOnClickListener { showSettingsDialog() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }, LinearLayout.LayoutParams((48 * resources.displayMetrics.density).toInt(), (48 * resources.displayMetrics.density).toInt()))
         page.addView(header, matchWrap())
 
         page.addView(TextView(this).apply {
