@@ -2,7 +2,7 @@ name: OSV dependency scan
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "chore/android-toolchain-agp-9"]
   pull_request:
     branches: ["main"]
   schedule:
@@ -19,24 +19,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
 
       - name: Resolve and lock app dependencies
         run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath --write-locks
 
       - name: Upload generated dependency lockfile
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: osv-gradle-lockfiles
           path: app/gradle.lockfile

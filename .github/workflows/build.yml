@@ -3,7 +3,7 @@ name: Build Juni VPN APK
 on:
   workflow_dispatch:
   pull_request:
-    branches: ["main"]
+    branches: ["main", "chore/android-toolchain-agp-9"]
   push:
     branches: ["main"]
 
@@ -15,21 +15,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.13
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
@@ -68,13 +68,20 @@ jobs:
           done < <(jar tf "$RUNNER_TEMP/libxray-classes.jar" | grep -E '(^|/)(DialerController|ProcessFinder|TunFlowAdmission)[.]class$' | sed 's#/#.#g;s#[.]class$##')
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          # AGP resolves compileSdk 37 as platforms/android-37, while the
+          # SDK repository currently installs the platform as android-37.0.
+          test -d "$ANDROID_HOME/platforms/android-37.0"
+          ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: JuniVPN-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
