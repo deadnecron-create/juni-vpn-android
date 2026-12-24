@@ -2,7 +2,7 @@
 
 Juni VPN is an Android VPN client under active development. The current source integrates the pinned XTLS/libXray runtime with Android `VpnService` for an initial VLESS + REALITY path. The app also contains an IKEv2/IPsec tab, but **IKEv2 connection support is not implemented yet**.
 
-> **Development status:** a successful CI build proves that the APK compiles. It does not prove that traffic is correctly tunneled, that DNS/IPv6 cannot leak, or that the app is safe for daily use. The current runtime has not yet passed end-to-end testing on a physical device.
+> **Development status:** a successful CI build proves that the APK compiles. Profile storage, reload after app restart, editing and deletion have been manually checked on a OnePlus 15. This does not prove that traffic is correctly tunneled, that DNS/IPv6 cannot leak, or that the app is safe for daily use; end-to-end VPN and leak testing remain outstanding.
 
 ## Current implementation
 
@@ -27,14 +27,14 @@ Juni VPN is an Android VPN client under active development. The current source i
 3. Download the `JuniVPN-debug-apk` artifact.
 4. Extract the artifact ZIP and install `app-debug.apk` on an Android device.
 
-The CI build uses JDK 17, Gradle 8.13, Android SDK Platform 35 and Android Gradle Plugin 8.13.2.
+The current integration branch uses JDK 17, Gradle 9.6.0, Android SDK Platform 37 and Android Gradle Plugin 9.5.3.
 
 ### Local build
 
 Requirements:
 - JDK 17
-- Gradle 8.13
-- Android SDK Platform 35 and Build Tools 35.0.0
+- Gradle 9.6.0
+- Android SDK Platform 37 and Build Tools 36.0.0
 
 From the repository root, run:
 
