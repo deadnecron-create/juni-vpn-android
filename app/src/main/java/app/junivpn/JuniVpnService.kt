@@ -41,6 +41,7 @@ class JuniVpnService : VpnService() {
     }
 
     private fun connectWithRetries(rawConfig: String, startId: Int) {
+        DiagnosticLog.clear(this)
         DiagnosticLog.append(this, "CONNECT", "Начата проверка конфигурации")
         val config = try {
             XrayConfigValidator.validate(rawConfig)
