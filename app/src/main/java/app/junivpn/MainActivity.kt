@@ -599,7 +599,7 @@ class MainActivity : Activity() {
     private fun showProfileActions(profile: VlessProfile) {
         android.app.AlertDialog.Builder(this)
             .setTitle(profile.name)
-            .setItems(arrayOf("Экспортировать Base64 в буфер", "Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
+            .setItems(arrayOf("Экспорт", "Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
                 when (which) {
                     0 -> exportProfileBase64(profile)
                     1 -> renameProfile(profile)
