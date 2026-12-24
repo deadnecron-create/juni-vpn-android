@@ -36,7 +36,11 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 "protectFd" -> {
                     val fd = (args?.getOrNull(0) as? Number)?.toInt()
                         ?: return@newProxyInstance false
-                    vpnService.protect(fd)
+                    val protected = vpnService.protect(fd)
+                    if (!protected) {
+                        DiagnosticLog.append(vpnService, "SOCKET_PROTECT", "VpnService.protect() отказал для fd=$fd")
+                    }
+                    protected
                 }
                 "toString" -> "JuniVpnSocketProtector"
                 "hashCode" -> System.identityHashCode(this)
@@ -48,15 +52,21 @@ internal class LibXrayClient(private val vpnService: VpnService) {
 
     fun prepareDnsAndSocketProtection(dnsEndpoint: String) {
         val controller = dialerController()
-        apiClass.getMethod("registerDialerController", controller.javaClass.interfaces.first())
+        val controllerType = controller.javaClass.interfaces.first()
+        DiagnosticLog.append(vpnService, "SOCKET_PROTECT", "Регистрация libXray dialer/listener protect callbacks")
+        apiClass.getMethod("registerDialerController", controllerType)
             .invoke(null, controller)
-        apiClass.getMethod("registerListenerController", controller.javaClass.interfaces.first())
+        apiClass.getMethod("registerListenerController", controllerType)
             .invoke(null, controller)
-        apiClass.getMethod(
-            "setDNS",
-            controller.javaClass.interfaces.first(),
-            String::class.java
-        ).invoke(null, controller, dnsEndpoint)
+        DiagnosticLog.append(vpnService, "DNS_POLICY", "Вызов libXray setDNS($dnsEndpoint)")
+        try {
+            apiClass.getMethod("setDNS", controllerType, String::class.java)
+                .invoke(null, controller, dnsEndpoint)
+            DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray setDNS завершился без исключения")
+        } catch (error: Throwable) {
+            DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray setDNS завершился ошибкой", error)
+            throw error
+        }
     }
 
     fun start(config: JSONObject, tunFd: Int) {
@@ -89,7 +99,13 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         try {
             invoke("stopXray")
         } finally {
-            apiClass.getMethod("resetDNS").invoke(null)
+            try {
+                apiClass.getMethod("resetDNS").invoke(null)
+                DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
+            } catch (error: Throwable) {
+                DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
+                throw error
+            }
         }
     }
 
