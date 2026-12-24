@@ -2,7 +2,7 @@
 
 This guide configures the permanent signing key for Juni VPN. Perform these steps on your own Windows PC. **Never send the keystore file or any password to ChatGPT, commit them to Git, or upload them as ordinary repository files.**
 
-The signing key is the long-term identity of the Android app. Keep at least two secure backups of the `juni-release.jks` file and retain both passwords. If the key is lost, future APKs cannot update installations signed with it.
+The signing key is the long-term identity of the Android app. Keep at least two secure backups of the final `juni-release.p12` file and retain its password. If the key is lost, future APKs cannot update installations signed with it.
 
 ## 1. Create the keystore
 
@@ -14,7 +14,7 @@ Check whether Java's `keytool` is available:
 keytool -help
 ```
 
-If PowerShell says the command was not found, install a JDK (JDK 17 is suitable) or use the `keytool.exe` bundled with Android Studio. Its usual location is:
+If PowerShell says the command was not found, install a JDK (JDK 17 is suitable) or use the `keytool.exe` bundled with Android Studio. For example, Microsoft Build of OpenJDK 17 is available from [Microsoft's OpenJDK download page](https://learn.microsoft.com/java/openjdk/download). Android Studio's usual bundled location is:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Android Studio\jbr\bin\keytool.exe" -help
@@ -22,7 +22,7 @@ If PowerShell says the command was not found, install a JDK (JDK 17 is suitable)
 
 The Android Studio path can differ if you installed it elsewhere.
 
-Create the keystore in your Windows user folder:
+Create an initial keystore in your Windows user folder:
 
 ```powershell
 keytool -genkeypair -v `
@@ -37,8 +37,9 @@ keytool -genkeypair -v `
 If you are using the full path to Android Studio's `keytool.exe`, replace `keytool` at the beginning with that full path.
 
 - Choose a strong keystore password when prompted.
-- Choose a key password when prompted. It may be the same, but record both values.
+- Choose a key password when prompted. It may be the same as the keystore password; record the password(s).
 - The identity/name prompts are certificate metadata; do not enter any actual password there.
+- For the two-letter country code, use the appropriate ISO country code (for example, `RU`).
 
 Verify that the key exists:
 
@@ -48,21 +49,43 @@ keytool -list -v -keystore "$HOME\juni-release.jks" -alias juni-release
 
 The command should display an entry for alias `juni-release`. It will prompt for the keystore password.
 
-Make two secure backups of `$HOME\juni-release.jks` (for example, an encrypted backup drive and a reputable encrypted password/backup vault). Do not put it in OneDrive/Dropbox or another cloud folder unless that storage is appropriately encrypted and protected.
+## 2. Convert the keystore to PKCS12
 
-## 2. Convert the keystore to Base64
+The JKS format works, but PKCS12 is the more widely supported standard format. Convert the keystore before configuring GitHub Actions:
+
+```powershell
+keytool -importkeystore `
+  -srckeystore "$HOME\juni-release.jks" `
+  -srcstoretype JKS `
+  -destkeystore "$HOME\juni-release.p12" `
+  -deststoretype PKCS12 `
+  -srcalias juni-release `
+  -destalias juni-release
+```
+
+When prompted, enter the source keystore password, then choose a password for the new PKCS12 keystore. PKCS12 commonly uses the same password for the keystore and private key; use and record that password for both GitHub secrets `JUNI_RELEASE_STORE_PASSWORD` and `JUNI_RELEASE_KEY_PASSWORD`. If prompted for the source key password, enter the key password chosen in step 1.
+
+Verify the converted file:
+
+```powershell
+keytool -list -v -storetype PKCS12 -keystore "$HOME\juni-release.p12" -alias juni-release
+```
+
+Confirm that alias `juni-release` is present. Keep the original JKS file until the PKCS12 file has been verified and backed up. Then make at least two secure backups of `$HOME\juni-release.p12` (for example, an encrypted backup drive and a reputable encrypted password/backup vault). Do not put it in a cloud folder unless that storage is appropriately encrypted and protected.
+
+## 3. Convert the keystore to Base64
 
 Run this in PowerShell:
 
 ```powershell
 [Convert]::ToBase64String(
-    [IO.File]::ReadAllBytes("$HOME\juni-release.jks")
+    [IO.File]::ReadAllBytes("$HOME\juni-release.p12")
 ) | Set-Clipboard
 ```
 
 This copies the Base64 representation to the clipboard. It is still a sensitive copy of the signing key. Paste it only into the GitHub secret in the next step, then clear the clipboard.
 
-## 3. Add four GitHub Actions secrets
+## 4. Add four GitHub Actions secrets
 
 Open the repository's [Actions secrets settings](https://github.com/deadnecron-create/juni-vpn-android/settings/secrets/actions).
 
@@ -70,10 +93,10 @@ Choose **New repository secret** and create these four secrets (names must match
 
 | Secret name | Value |
 |---|---|
-| `JUNI_RELEASE_KEYSTORE_BASE64` | Paste the Base64 text copied in step 2 |
-| `JUNI_RELEASE_STORE_PASSWORD` | Keystore password |
+| `JUNI_RELEASE_KEYSTORE_BASE64` | Paste the Base64 text copied in step 3 |
+| `JUNI_RELEASE_STORE_PASSWORD` | PKCS12 keystore password |
 | `JUNI_RELEASE_KEY_ALIAS` | `juni-release` |
-| `JUNI_RELEASE_KEY_PASSWORD` | Key password |
+| `JUNI_RELEASE_KEY_PASSWORD` | Private-key password (normally the same as the PKCS12 keystore password) |
 
 Save each secret. GitHub will not show the stored value afterwards. Do not put passwords in workflow files, commits, issues, or chat messages.
 
@@ -83,7 +106,7 @@ After saving, clear the clipboard:
 Set-Clipboard -Value ""
 ```
 
-## 4. Build the first signed APK
+## 5. Build the first signed APK
 
 After the `Build signed release APK` workflow is available on `main`:
 
@@ -98,7 +121,7 @@ After the `Build signed release APK` workflow is available on `main`:
 
 The workflow checks that the APK signature verifies before uploading the artifact. If the workflow fails, inspect the failed step; do not share passwords or the keystore.
 
-## 5. Install the first signed build
+## 6. Install the first signed build
 
 **The first permanent-signature APK cannot update the current CI debug-signed installation.** Android will reject the update because the signing certificates differ.
 
@@ -114,17 +137,18 @@ Then:
 3. Open Juni VPN and import/save the profile JSON again.
 4. Confirm the app starts and the profile remains after closing and reopening the app.
 
-From this point onward, every release must use **the exact same keystore and key alias** and a strictly higher `version_code`. Do not regenerate the key for routine releases. Android can then install later signed APKs as updates without uninstalling the app.
+From this point onward, every release must use **the exact same PKCS12 keystore and key alias** and a strictly higher `version_code`. Do not regenerate the key for routine releases. Android can then install later signed APKs as updates without uninstalling the app.
 
-## 6. Future release versioning
+## 7. Future release versioning
 
 For every subsequent signed release, increase the integer `version_code` (for example, 7, 8, 9...) and set an appropriate human-readable `version_name` (for example, `0.7.0`, `0.8.0`). Never reuse a lower or equal version code for an update.
 
 ## Security checklist
 
 - [ ] Keystore created locally and alias verified.
-- [ ] Two secure backups of the keystore stored separately.
-- [ ] Both passwords safely recorded.
+- [ ] Converted PKCS12 keystore verified.
+- [ ] Two secure backups of the final PKCS12 keystore stored separately.
+- [ ] Store and key passwords safely recorded.
 - [ ] Four repository Actions secrets added.
 - [ ] Clipboard cleared after adding secrets.
 - [ ] First signed Release workflow succeeded and APK signature verified.
