@@ -34,10 +34,12 @@ class MainActivity : Activity() {
     private lateinit var configInput: EditText
     private lateinit var vlessPanel: LinearLayout
     private lateinit var connectButton: Button
+    private lateinit var diagnosticInput: EditText
     private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == DiagnosticLog.ACTION_UPDATED) { refreshDiagnosticLog(); return }
             if (intent?.action != JuniVpnService.ACTION_STATUS) return
             val state = intent.getStringExtra(JuniVpnService.EXTRA_STATE)
                 ?: JuniVpnService.STATE_DISCONNECTED
@@ -203,8 +205,47 @@ class MainActivity : Activity() {
             vlessPanel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply { setOnClickListener { showAddProfileDialog() } }, buttonParams())
         }
         vlessPanel.addView(connectButton, buttonParams())
+        addDiagnosticPanel()
         connectButton.isEnabled = profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED
         connectButton.alpha = if (connectButton.isEnabled) 1f else 0.45f
+    }
+
+
+    private fun addDiagnosticPanel() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14, 0, 0) }
+        panel.addView(TextView(this).apply {
+            text = "ДИАГНОСТИКА"; textSize = 10f; letterSpacing = 0.08f
+            setTextColor(Color.rgb(133, 147, 168))
+        }, matchWrap())
+        diagnosticInput = EditText(this).apply {
+            isFocusable = false; isFocusableInTouchMode = false; isCursorVisible = false; keyListener = null
+            setTextIsSelectable(true); textSize = 9f; typeface = android.graphics.Typeface.MONOSPACE
+            gravity = Gravity.TOP; setTextColor(Color.rgb(190, 201, 216))
+            setHintTextColor(Color.rgb(105, 118, 137)); hint = "Здесь появится журнал работы VPN"
+            setPadding(10, 8, 10, 8); setBackgroundColor(Color.rgb(20, 26, 36))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true; isVerticalScrollBarEnabled = true
+            addView(diagnosticInput, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        panel.addView(makeButton("СКОПИРОВАТЬ ЛОГ").apply {
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Juni VPN diagnostic log", DiagnosticLog.read(this@MainActivity)))
+                Toast.makeText(this@MainActivity, "Лог скопирован", Toast.LENGTH_SHORT).show()
+            }
+        }, buttonParams())
+        vlessPanel.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+            topMargin = (8 * resources.displayMetrics.density).toInt()
+        })
+        refreshDiagnosticLog()
+    }
+
+    private fun refreshDiagnosticLog() {
+        if (!::diagnosticInput.isInitialized) return
+        diagnosticInput.setText(DiagnosticLog.read(this))
+        diagnosticInput.post { diagnosticInput.setSelection(diagnosticInput.text.length) }
     }
 
     private fun showSettingsDialog() {
@@ -323,7 +364,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val filter = IntentFilter(JuniVpnService.ACTION_STATUS)
+        val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply { addAction(DiagnosticLog.ACTION_UPDATED) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(vpnStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
