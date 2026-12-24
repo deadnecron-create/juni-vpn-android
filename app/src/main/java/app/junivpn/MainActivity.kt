@@ -75,13 +75,16 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(makeButton("⚙").apply {
-            textSize = 22f
-            minWidth = 48
-            setPadding(0, 0, 0, 0)
+        header.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(12, 12, 12, 12)
             contentDescription = "Настройки"
+            isClickable = true
+            isFocusable = true
             setOnClickListener { showSettingsDialog() }
-        }, LinearLayout.LayoutParams(48, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(72, 72))
         page.addView(header, matchWrap())
 
         page.addView(TextView(this).apply {
