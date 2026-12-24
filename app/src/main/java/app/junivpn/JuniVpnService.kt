@@ -41,9 +41,11 @@ class JuniVpnService : VpnService() {
     }
 
     private fun connectWithRetries(rawConfig: String, startId: Int) {
+        DiagnosticLog.append(this, "CONNECT", "Начата проверка конфигурации")
         val config = try {
             XrayConfigValidator.validate(rawConfig)
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            DiagnosticLog.append(this, "CONFIG", "Ошибка проверки конфигурации", error)
             finishWithError("Не удалось проверить конфигурацию")
             stopSelf(startId)
             return
@@ -57,23 +59,25 @@ class JuniVpnService : VpnService() {
             val attemptMessage = "Проверка сервера · попытка $attempt из $MAX_ATTEMPTS"
             publishState(STATE_CONNECTING, attemptMessage)
             publishStatus(attemptMessage)
+            val connectivityUrl = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                .getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL)
+                ?.takeIf { it.isNotBlank() } ?: DEFAULT_CONNECTIVITY_URL
+            DiagnosticLog.append(this, "PING", "Попытка $attempt/$MAX_ATTEMPTS; timeout=${ATTEMPT_TIMEOUT_SECONDS}s; URL=$connectivityUrl")
 
             try {
                 // pingBatch uses a bounded HTTP probe through the selected Xray outbound.
                 // It runs in an isolated instance before the system-wide TUN is established.
-                LibXrayClient(this).ping(
-                    config,
-                    ATTEMPT_TIMEOUT_SECONDS,
-                    getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                        .getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL)
-                        ?.takeIf { it.isNotBlank() } ?: DEFAULT_CONNECTIVITY_URL
-                )
+                val pingStarted = System.currentTimeMillis()
+                DiagnosticLog.append(this, "PING", "Вызов libXray pingBatch")
+                val pingResult = LibXrayClient(this).ping(config, ATTEMPT_TIMEOUT_SECONDS, connectivityUrl)
+                DiagnosticLog.append(this, "PING", "Успех за ${System.currentTimeMillis() - pingStarted} ms; success=${pingResult.optBoolean("success", false)}")
 
                 if (cancelRequested) {
                     finishStopped(startId)
                     return
                 }
 
+                DiagnosticLog.append(this, "TUN", "Проверка пройдена; подготовка Android TUN")
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
@@ -88,12 +92,15 @@ class JuniVpnService : VpnService() {
 
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
+                DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}")
                 tun = established
 
                 val client = LibXrayClient(this)
                 engine = client
                 client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
+                DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
+                DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
 
                 check(!cancelRequested) { "Остановлено пользователем" }
                 check(client.state().optJSONObject("data")?.optBoolean("running", false) == true) {
@@ -104,7 +111,8 @@ class JuniVpnService : VpnService() {
                 publishState(STATE_CONNECTED, "Движок запущен. Проверка маршрута ещё не выполнена")
                 publishStatus("VPN запущен. Проверка маршрута ещё не выполнена")
                 return
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                DiagnosticLog.append(this, "ATTEMPT", "Попытка $attempt завершилась ошибкой", error)
                 cleanupTunnel()
                 if (cancelRequested) {
                     finishStopped(startId)
@@ -124,11 +132,15 @@ class JuniVpnService : VpnService() {
         }
 
         if (cancelRequested) finishStopped(startId)
-        else finishWithError("Не удалось установить соединение. Исчерпаны все попытки.")
+        else {
+            DiagnosticLog.append(this, "CONNECT", "Все попытки исчерпаны")
+            finishWithError("Не удалось установить соединение. Исчерпаны все попытки.")
+        }
         stopSelf(startId)
     }
 
     private fun requestStop() {
+        DiagnosticLog.append(this, "SERVICE", "Получена команда остановки")
         cancelRequested = true
         if (workerActive) {
             publishState(STATE_STOPPING, "Останавливаем подключение…")
