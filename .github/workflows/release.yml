@@ -53,7 +53,7 @@ jobs:
               exit 1
             fi
           done
-          keystore="$RUNNER_TEMP/juni-release.jks"
+          keystore="$RUNNER_TEMP/juni-release.p12"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           test -s "$keystore"
           echo "::add-mask::$STORE_PASSWORD"
