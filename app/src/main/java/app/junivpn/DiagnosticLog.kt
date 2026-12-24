@@ -44,6 +44,12 @@ internal object DiagnosticLog {
     }
 
     @Synchronized
+    fun clear(context: Context) {
+        runCatching { File(context.filesDir, FILE_NAME).delete() }
+        context.sendBroadcast(Intent(ACTION_UPDATED).setPackage(context.packageName))
+    }
+
+    @Synchronized
     fun read(context: Context): String =
         runCatching { File(context.filesDir, FILE_NAME).takeIf { it.exists() }?.readText().orEmpty() }
             .getOrDefault("Не удалось прочитать диагностический лог")
