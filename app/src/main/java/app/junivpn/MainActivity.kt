@@ -219,31 +219,75 @@ class MainActivity : Activity() {
     }
 
 
+    private var diagnosticExpanded = false
+
     private fun addDiagnosticPanel() {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14, 0, 0) }
-        panel.addView(TextView(this).apply {
-            text = "ДИАГНОСТИКА"; textSize = 10f; letterSpacing = 0.08f
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            setPadding(0, 8, 0, 0)
+        }
+
+        val logContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (diagnosticExpanded) View.VISIBLE else View.GONE
+        }
+        logContent.addView(TextView(this).apply {
+            text = "ДИАГНОСТИКА"
+            textSize = 10f
+            letterSpacing = 0.08f
             setTextColor(Color.rgb(133, 147, 168))
         }, matchWrap())
+
         diagnosticInput = EditText(this).apply {
-            isFocusable = false; isFocusableInTouchMode = false; isCursorVisible = false; keyListener = null
-            setTextIsSelectable(true); textSize = 9f; typeface = android.graphics.Typeface.MONOSPACE
-            gravity = Gravity.TOP; setTextColor(Color.rgb(190, 201, 216))
-            setHintTextColor(Color.rgb(105, 118, 137)); hint = "Здесь появится журнал работы VPN"
-            setPadding(10, 8, 10, 8); setBackgroundColor(Color.rgb(20, 26, 36))
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isCursorVisible = false
+            keyListener = null
+            setTextIsSelectable(true)
+            textSize = 9f
+            typeface = android.graphics.Typeface.MONOSPACE
+            gravity = Gravity.TOP
+            setTextColor(Color.rgb(190, 201, 216))
+            setHintTextColor(Color.rgb(105, 118, 137))
+            hint = "Здесь появится журнал работы VPN"
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.rgb(20, 26, 36))
         }
         val scroll = ScrollView(this).apply {
-            isFillViewport = true; isVerticalScrollBarEnabled = true
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
             addView(diagnosticInput, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        panel.addView(makeButton("СКОПИРОВАТЬ ЛОГ").apply {
+        logContent.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        logContent.addView(makeButton("СКОПИРОВАТЬ ЛОГ").apply {
             setOnClickListener {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Juni VPN diagnostic log", DiagnosticLog.read(this@MainActivity)))
                 Toast.makeText(this@MainActivity, "Лог скопирован", Toast.LENGTH_SHORT).show()
             }
         }, buttonParams())
+
+        panel.addView(logContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val logToggle = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(133, 147, 168))
+            setPadding(12, 8, 12, 4)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                diagnosticExpanded = !diagnosticExpanded
+                logContent.visibility = if (diagnosticExpanded) View.VISIBLE else View.GONE
+                text = if (diagnosticExpanded) "⌃⌃\\nСКРЫТЬ ЛОГ" else "⌄⌄\\nПОКАЗАТЬ ЛОГ"
+                if (diagnosticExpanded) refreshDiagnosticLog()
+            }
+            text = "⌄⌄\\nПОКАЗАТЬ ЛОГ"
+        }
+        panel.addView(logToggle, matchWrap())
+
         vlessPanel.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             topMargin = (8 * resources.displayMetrics.density).toInt()
         })
