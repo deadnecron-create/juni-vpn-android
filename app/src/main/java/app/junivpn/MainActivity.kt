@@ -119,6 +119,7 @@ class MainActivity : Activity() {
 
     private fun createVlessPanel(): LinearLayout {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        vlessPanel = panel
         connectButton = makeButton("ПОДКЛЮЧИТЬСЯ").apply {
             setOnClickListener {
                 if (vpnState == JuniVpnService.STATE_CONNECTING || vpnState == JuniVpnService.STATE_CONNECTED || vpnState == JuniVpnService.STATE_STOPPING) stopVpnService()
