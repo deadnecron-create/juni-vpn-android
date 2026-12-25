@@ -120,6 +120,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         // in the root env object. The TUN fd is passed via xray.tun.fd.
         val env = config.optJSONObject("env") ?: JSONObject().also { config.put("env", it) }
         env.put("xray.tun.fd", tunFd.toString())
+        logConfigSummary(config, tunFd)
 
         // Do not preserve imported local SOCKS/HTTP listeners in a system VPN.
         // The Android TUN is the only inbound this app exposes.
@@ -139,6 +140,34 @@ internal class LibXrayClient(private val vpnService: VpnService) {
             )
         )
         invoke("runXray", JSONObject().put("xrayJson", config.toString()))
+    }
+
+    /**
+     * Structural metadata only: never serialize imported config or credentials.
+     */
+    private fun logConfigSummary(config: JSONObject, tunFd: Int) {
+        val outbounds = config.optJSONArray("outbounds")
+        val outboundSummary = (0 until (outbounds?.length() ?: 0)).mapNotNull { index ->
+            outbounds?.optJSONObject(index)?.let { outbound ->
+                "${outbound.optString("tag", "<no-tag>")}:${outbound.optString("protocol", "<no-protocol>")}"
+            }
+        }
+        val routingRules = config.optJSONObject("routing")?.optJSONArray("rules")
+        val dnsServers = config.optJSONObject("dns")?.optJSONArray("servers")
+        val dnsSummary = (0 until (dnsServers?.length() ?: 0)).mapNotNull { index ->
+            when (val server = dnsServers?.opt(index)) {
+                is String -> server.substringBefore("/")
+                is JSONObject -> server.optString("address").ifBlank { "<object>" }
+                else -> null
+            }
+        }
+        DiagnosticLog.append(
+            vpnService,
+            "XRAY_CONFIG",
+            "TUN fd=$tunFd; outbounds=${outboundSummary.joinToString(",")}; " +
+                "routingRules=${routingRules?.length() ?: 0}; dnsServers=${dnsSummary.joinToString(",")}; " +
+                "sniffingConfigured=${config.toString().contains("\"sniffing\"")}"
+        )
     }
 
     fun stop() {
