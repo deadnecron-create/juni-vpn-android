@@ -219,18 +219,20 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback снят")
             } finally {
                 try {
-                    apiClass.getMethod("registerProcessFinder", Class.forName("libXray.ProcessFinder"), Int::class.javaPrimitiveType)
-                        .invoke(null, null, android.os.Build.VERSION.SDK_INT)
+                    apiClass.getMethod(
+                        "registerProcessFinder",
+                        Class.forName("libXray.ProcessFinder"),
+                        Int::class.javaPrimitiveType
+                    ).invoke(null, null, android.os.Build.VERSION.SDK_INT)
                     processFinder = null
                     DiagnosticLog.append(vpnService, "PROCESS_UID", "libXray ProcessFinder снят")
                 } finally {
                     try {
                         apiClass.getMethod("resetDNS").invoke(null)
-                    DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
-                } catch (error: Throwable) {
-                    DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
-                    throw error
-                }
+                        DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
+                    } catch (error: Throwable) {
+                        DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
+                        throw error
                     }
                 }
             }
