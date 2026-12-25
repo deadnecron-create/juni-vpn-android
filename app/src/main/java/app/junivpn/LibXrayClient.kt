@@ -107,16 +107,17 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                     val dstIp = args?.getOrNull(3)?.toString() ?: ""
                     val dstPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
                     val uid = runCatching {
-                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) -1 else {
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) -1L else {
                             val protocol = when (network) { "tcp" -> 6; "udp" -> 17; else -> return@runCatching -1 }
                             val local = java.net.InetSocketAddress(java.net.InetAddress.getByName(srcIp), srcPort)
                             val remote = java.net.InetSocketAddress(java.net.InetAddress.getByName(dstIp), dstPort)
                             vpnService.getSystemService(android.net.ConnectivityManager::class.java)
                                 .getConnectionOwnerUid(protocol, local, remote)
+                                .toLong()
                         }
                     }.getOrElse { error ->
                         DiagnosticLog.append(vpnService, "PROCESS_UID", "lookup_failed; network=$network; $srcIp:$srcPort -> $dstIp:$dstPort; error=${error.javaClass.simpleName}")
-                        -1
+                        -1L
                     }
                     DiagnosticLog.append(vpnService, "PROCESS_UID", "network=$network; $srcIp:$srcPort -> $dstIp:$dstPort; uid=$uid")
                     uid
@@ -127,8 +128,8 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 else -> -1
             }
         }
-        apiClass.getMethod("registerProcessFinder", finderType, Int::class.javaPrimitiveType)
-            .invoke(null, finder, android.os.Build.VERSION.SDK_INT)
+        apiClass.getMethod("registerProcessFinder", finderType, Long::class.javaPrimitiveType)
+            .invoke(null, finder, android.os.Build.VERSION.SDK_INT.toLong())
         processFinder = finder
         DiagnosticLog.append(vpnService, "PROCESS_UID", "ProcessFinder зарегистрирован; API=${android.os.Build.VERSION.SDK_INT}")
     }
@@ -222,8 +223,8 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                     apiClass.getMethod(
                         "registerProcessFinder",
                         Class.forName("libXray.ProcessFinder"),
-                        Int::class.javaPrimitiveType
-                    ).invoke(null, null, android.os.Build.VERSION.SDK_INT)
+                        Long::class.javaPrimitiveType
+                    ).invoke(null, null, android.os.Build.VERSION.SDK_INT.toLong())
                     processFinder = null
                     DiagnosticLog.append(vpnService, "PROCESS_UID", "libXray ProcessFinder снят")
                 } finally {
