@@ -13,6 +13,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
     private val apiClass by lazy { Class.forName("libXray.LibXray") }
     // Keep the gomobile callback strongly reachable for the lifetime of Xray.
     private var tunFlowAdmission: Any? = null
+    private var processFinder: Any? = null
 
     private fun invoke(method: String, payload: JSONObject = JSONObject()): JSONObject {
         DiagnosticLog.append(vpnService, "LIBXRAY", "Вызов метода $method")
@@ -95,6 +96,42 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback зарегистрирован; наблюдение UDP/TCP 53 и 853 включено")
     }
 
+    private fun registerProcessDiagnostics() {
+        val finderType = Class.forName("libXray.ProcessFinder")
+        val finder = Proxy.newProxyInstance(finderType.classLoader, arrayOf(finderType)) { _, method, args ->
+            when (method.name) {
+                "findProcessByConnection" -> {
+                    val network = args?.getOrNull(0)?.toString()?.lowercase() ?: "unknown"
+                    val srcIp = args?.getOrNull(1)?.toString() ?: ""
+                    val srcPort = (args?.getOrNull(2) as? Number)?.toInt() ?: -1
+                    val dstIp = args?.getOrNull(3)?.toString() ?: ""
+                    val dstPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
+                    val uid = runCatching {
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) -1 else {
+                            val protocol = when (network) { "tcp" -> 6; "udp" -> 17; else -> return@runCatching -1 }
+                            val local = java.net.InetSocketAddress(java.net.InetAddress.getByName(srcIp), srcPort)
+                            val remote = java.net.InetSocketAddress(java.net.InetAddress.getByName(dstIp), dstPort)
+                            vpnService.getSystemService(android.net.ConnectivityManager::class.java)
+                                .getConnectionOwnerUid(protocol, local, remote)
+                        }
+                    }.getOrElse { error ->
+                        DiagnosticLog.append(vpnService, "PROCESS_UID", "lookup_failed; network=$network; $srcIp:$srcPort -> $dstIp:$dstPort; error=${error.javaClass.simpleName}")
+                        -1
+                    }
+                    DiagnosticLog.append(vpnService, "PROCESS_UID", "network=$network; $srcIp:$srcPort -> $dstIp:$dstPort; uid=$uid")
+                    uid
+                }
+                "toString" -> "JuniVpnProcessFinder"
+                "hashCode" -> System.identityHashCode(this)
+                "equals" -> false
+                else -> -1
+            }
+        }
+        apiClass.getMethod("registerProcessFinder", finderType, Int::class.javaPrimitiveType)
+            .invoke(null, finder, android.os.Build.VERSION.SDK_INT)
+        processFinder = finder
+        DiagnosticLog.append(vpnService, "PROCESS_UID", "ProcessFinder зарегистрирован; API=${android.os.Build.VERSION.SDK_INT}")
+    }
     fun prepareDnsAndSocketProtection(dnsEndpoint: String) {
         val controller = dialerController()
         val controllerType = controller.javaClass.interfaces.first()
@@ -104,6 +141,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         apiClass.getMethod("registerListenerController", controllerType)
             .invoke(null, controller)
         registerTunFlowDiagnostics()
+        registerProcessDiagnostics()
         DiagnosticLog.append(vpnService, "DNS_POLICY", "Вызов libXray setDNS($dnsEndpoint)")
         try {
             apiClass.getMethod("setDNS", controllerType, String::class.java)
@@ -181,11 +219,19 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback снят")
             } finally {
                 try {
-                    apiClass.getMethod("resetDNS").invoke(null)
+                    apiClass.getMethod("registerProcessFinder", Class.forName("libXray.ProcessFinder"), Int::class.javaPrimitiveType)
+                        .invoke(null, null, android.os.Build.VERSION.SDK_INT)
+                    processFinder = null
+                    DiagnosticLog.append(vpnService, "PROCESS_UID", "libXray ProcessFinder снят")
+                } finally {
+                    try {
+                        apiClass.getMethod("resetDNS").invoke(null)
                     DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
                 } catch (error: Throwable) {
                     DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
                     throw error
+                }
+                    }
                 }
             }
         }
