@@ -112,6 +112,7 @@ class JuniVpnService : VpnService() {
                     .addAddress("fd77:4a75:6e69::1", 128)
                     .addRoute("::", 0)
                 DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
+                DiagnosticLog.append(this, "DNS_POLICY", "Android VPN DNS=$dnsAddress; IPv4 default route=0.0.0.0/0; IPv6 default route=::/0")
 
                 val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
                 val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
@@ -138,10 +139,14 @@ class JuniVpnService : VpnService() {
 
                 val client = LibXrayClient(this)
                 engine = client
-                client.prepareDnsAndSocketProtection(if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53")
+                val dnsEndpoint = if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53"
+                DiagnosticLog.append(this, "DNS_POLICY", "Подготовка process-wide DNS resolver libXray: $dnsEndpoint")
+                client.prepareDnsAndSocketProtection(dnsEndpoint)
+                DiagnosticLog.append(this, "DNS_POLICY", "libXray DNS resolver подготовлен; DNS-сокеты должны проходить через VpnService.protect()")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
+                DiagnosticLog.append(this, "DNS_POLICY", "Xray запущен. Это подтверждает запуск DNS resolver libXray, но не доказывает отсутствие DNS-утечек приложений.")
 
                 check(!cancelRequested) { "Остановлено пользователем" }
                 check(client.state().optJSONObject("data")?.optBoolean("running", false) == true) {
