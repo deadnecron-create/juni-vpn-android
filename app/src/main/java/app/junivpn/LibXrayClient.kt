@@ -115,7 +115,38 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         }
     }
 
+    /**
+     * Temporary diagnostic workaround: force UDP/443 (QUIC) through a blackhole
+     * so clients fall back to TCP/TLS. This affects all apps while the test build
+     * is active; remove after the YouTube transport test.
+     */
+    private fun blockQuicForDiagnostics(config: JSONObject) {
+        val outbounds = config.optJSONArray("outbounds") ?: org.json.JSONArray().also { config.put("outbounds", it) }
+        val blockTag = "juni-diagnostic-block-quic"
+        for (index in 0 until outbounds.length()) {
+            val existing = outbounds.optJSONObject(index) ?: continue
+            check(existing.optString("tag") != blockTag) {
+                "Конфигурация уже содержит зарезервированный tag $blockTag"
+            }
+        }
+        outbounds.put(
+            JSONObject()
+                .put("tag", blockTag)
+                .put("protocol", "blackhole")
+        )
+
+        val routing = config.optJSONObject("routing") ?: JSONObject().also { config.put("routing", it) }
+        val rules = routing.optJSONArray("rules") ?: org.json.JSONArray().also { routing.put("rules", it) }
+        rules.put(0, JSONObject()
+            .put("type", "field")
+            .put("network", "udp")
+            .put("port", "443")
+            .put("outboundTag", blockTag))
+        DiagnosticLog.append(vpnService, "QUIC_TEST", "Временная диагностика: UDP/443 направляется в blackhole; ожидается fallback приложений на TCP/TLS")
+    }
+
     fun start(config: JSONObject, tunFd: Int) {
+        blockQuicForDiagnostics(config)
         // libXray v26.12.22 expects runtime environment values as strings
         // in the root env object. The TUN fd is passed via xray.tun.fd.
         val env = config.optJSONObject("env") ?: JSONObject().also { config.put("env", it) }
