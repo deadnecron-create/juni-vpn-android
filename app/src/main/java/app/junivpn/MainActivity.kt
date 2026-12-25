@@ -392,6 +392,124 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun currentSplitMode(): String =
+        preferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+
+    private fun setSplitEnabled(enabled: Boolean) {
+        val mode = if (enabled) {
+            preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED) ?: SPLIT_BYPASS_SELECTED
+        } else SPLIT_OFF
+        preferences.edit().putString(KEY_SPLIT_MODE, mode).apply()
+        if (vpnState == JuniVpnService.STATE_CONNECTED) {
+            Toast.makeText(this, "Настройка сохранена. Переподключи VPN, чтобы применить её.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showSplitTunnelingDialog() {
+        val modes = arrayOf(
+            "Выкл.",
+            "Все через VPN, за исключением",
+            "Все без VPN, за исключением"
+        )
+        val values = arrayOf(SPLIT_OFF, SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
+        val selected = values.indexOf(currentSplitMode()).coerceAtLeast(0)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Выбери, какие приложения должны использовать VPN. Список выбранных приложений сохраняется при смене режима."
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, 12)
+            }, matchWrap())
+            addView(makeButton("ВЫБОР ПРИЛОЖЕНИЙ").apply {
+                setOnClickListener { showApplicationPicker() }
+            }, buttonParams())
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Раздельный VPN")
+            .setSingleChoiceItems(modes, selected) { dialog, which ->
+                val mode = values[which]
+                val editor = preferences.edit().putString(KEY_SPLIT_MODE, mode)
+                if (mode != SPLIT_OFF) editor.putString(KEY_SPLIT_LAST_MODE, mode)
+                editor.apply()
+                if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                    Toast.makeText(this, "Режим сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
+                }
+                dialog.dismiss()
+            }
+            .setView(content)
+            .setNegativeButton("ЗАКРЫТЬ", null)
+            .show()
+    }
+
+    private fun showApplicationPicker() {
+        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launchIntent, 0)
+            .mapNotNull { resolve ->
+                val info = resolve.activityInfo?.applicationInfo ?: return@mapNotNull null
+                if (info.packageName == packageName || (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return@mapNotNull null
+                val label = resolve.loadLabel(packageManager)?.toString()?.takeIf { it.isNotBlank() } ?: info.packageName
+                Triple(info.packageName, label, resolve.loadIcon(packageManager))
+            }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase(java.util.Locale.getDefault()) }
+
+        if (installed.isEmpty()) {
+            Toast.makeText(this, "Не удалось найти пользовательские приложения", Toast.LENGTH_LONG).show()
+            return
+        }
+        val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 4, 20, 4) }
+        installed.forEach { (packageId, label, icon) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 6, 0, 6)
+            }
+            row.addView(android.widget.ImageView(this).apply {
+                setImageDrawable(icon)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(
+                (36 * resources.displayMetrics.density).toInt(),
+                (36 * resources.displayMetrics.density).toInt()
+            ))
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 0, 4, 0) }
+            labels.addView(TextView(this).apply {
+                text = label
+                textSize = 13f
+                setTextColor(Color.WHITE)
+            }, matchWrap())
+            labels.addView(TextView(this).apply {
+                text = packageId
+                textSize = 9f
+                setTextColor(Color.rgb(133, 147, 168))
+            }, matchWrap())
+            row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(CheckBox(this).apply {
+                isChecked = selectedPackages.contains(packageId)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedPackages.add(packageId) else selectedPackages.remove(packageId)
+                    preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
+                }
+            })
+            list.addView(row, matchWrap())
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Выбор приложений")
+            .setView(scroll)
+            .setPositiveButton("ГОТОВО") { _, _ ->
+                if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                    Toast.makeText(this, "Список сохранён. Переподключи VPN, чтобы применить изменения.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
     private fun makeField(hintText: String, password: Boolean = false): EditText =
         EditText(this).apply {
             hint = hintText
@@ -806,6 +924,12 @@ class MainActivity : Activity() {
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_SPLIT_MODE = "split_tunnel_mode"
+        private const val KEY_SPLIT_LAST_MODE = "split_tunnel_last_mode"
+        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
+        private const val SPLIT_OFF = "off"
+        private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
+        private const val SPLIT_VPN_SELECTED = "vpn_selected"
         private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val TAB_VLESS = "vless"
         private const val TAB_IKEV2 = "ikev2"
