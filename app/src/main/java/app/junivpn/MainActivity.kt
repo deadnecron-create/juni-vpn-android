@@ -376,8 +376,8 @@ class MainActivity : Activity() {
         content.addView(splitRow, matchWrap())
 
         // Visually separate global settings from user-facing connection settings.
-        addSectionDivider(content, double = true, topSpaceDp = 14)
         content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
+        addSectionDivider(content, double = true, topSpaceDp = 14)
         content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
             setOnClickListener { showAdvancedSettingsDialog() }
         }, buttonParams())
