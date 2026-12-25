@@ -23,12 +23,14 @@ import android.widget.ScrollView
 import android.widget.Toast
 import android.widget.Switch
 import app.junivpn.core.ProfileCodec
+import app.junivpn.core.VpnSettingsStore
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
     private val notificationPermissionRequest = 4108
     private var pendingProfileJson: String? = null
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
+    private val settingsStore by lazy { VpnSettingsStore(this) }
     private val profileStore by lazy { EncryptedProfileStore(this) }
     private val profiles = mutableListOf<VlessProfile>()
     private var selectedProfileId: String? = null
@@ -381,12 +383,12 @@ class MainActivity : Activity() {
             }
         }
         val urlInput = styledInput(
-            preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL) ?: DEFAULT_CONNECTIVITY_URL,
+            settingsStore.read().connectivityUrl,
             "https://ya.ru/",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
         val dnsInput = styledInput(
-            preferences.getString(KEY_DNS_OVERRIDE, "") ?: "",
+            settingsStore.read().dnsOverride,
             "1.1.1.1",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
@@ -394,7 +396,7 @@ class MainActivity : Activity() {
             text = "Диагностические логи"
             textSize = 14f
             setTextColor(Color.WHITE)
-            isChecked = diagnosticLogsEnabled()
+            isChecked = settingsStore.read().diagnosticsEnabled
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -464,11 +466,13 @@ class MainActivity : Activity() {
                     }
                 }
                 val oldLogsEnabled = diagnosticLogsEnabled()
-                preferences.edit()
-                    .putString(KEY_CONNECTIVITY_URL, url)
-                    .putString(KEY_DNS_OVERRIDE, dns)
-                    .putBoolean(KEY_DIAGNOSTIC_LOGS, logsSwitch.isChecked)
-                    .apply()
+                settingsStore.write(
+                    app.junivpn.core.VpnSettings(
+                        connectivityUrl = url,
+                        dnsOverride = dns,
+                        diagnosticsEnabled = logsSwitch.isChecked
+                    )
+                )
                 if (oldLogsEnabled != logsSwitch.isChecked) {
                     if (logsSwitch.isChecked) DiagnosticLog.clear(this)
                     else DiagnosticLog.clear(this)
