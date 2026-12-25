@@ -327,6 +327,53 @@ class MainActivity : Activity() {
     }
 
     private fun showSettingsDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+        }
+        val splitRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        splitRow.addView(TextView(this@MainActivity).apply {
+            text = "Раздельный VPN"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        splitToggle = Switch(this).apply {
+            isChecked = currentSplitMode() != SPLIT_OFF
+            contentDescription = "Включить раздельный VPN"
+            setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+        }
+        splitRow.addView(splitToggle, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() })
+        splitRow.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Настройки раздельного VPN"
+            setPadding(8, 8, 8, 8)
+            setOnClickListener { showSplitTunnelingDialog() }
+        }, LinearLayout.LayoutParams(
+            (40 * resources.displayMetrics.density).toInt(),
+            (40 * resources.displayMetrics.density).toInt()
+        ))
+        content.addView(splitRow, matchWrap())
+        content.addView(makeButton("ПРЕДВАРИТЕЛЬНЫЕ НАСТРОЙКИ").apply {
+            setOnClickListener { showAdvancedSettingsDialog() }
+        }, buttonParams())
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Настройки")
+            .setView(content)
+            .setPositiveButton("ЗАКРЫТЬ", null)
+            .show()
+    }
+
+    private fun showAdvancedSettingsDialog() {
+        val density = resources.displayMetrics.density
         val input = EditText(this).apply {
             setText(preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL))
             hint = "https://ya.ru/"
@@ -335,53 +382,37 @@ class MainActivity : Activity() {
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(105, 118, 137))
-            setPadding(18, 12, 18, 12)
+            textSize = 14f
+            setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(25, 31, 42))
+                setStroke((1 * density).toInt(), Color.rgb(74, 88, 108))
+                cornerRadius = 8 * density
+            }
             setSelection(text.length)
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 0)
             addView(TextView(this@MainActivity).apply {
-                text = "Адрес используется для предварительной проверки доступности сервера через выбранный Xray outbound. Укажи HTTPS-адрес, который доступен из твоей сети."
+                text = "Адрес проверки соединения"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, 6)
+            }, matchWrap())
+            addView(TextView(this@MainActivity).apply {
+                text = "Используется для предварительной проверки доступности сервера через выбранный Xray outbound. Укажи HTTPS-адрес, доступный из твоей сети."
                 textSize = 12f
                 setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 12)
+                setPadding(0, 0, 0, 10)
             }, matchWrap())
-            addView(input, matchWrap())
-            val splitRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (18 * resources.displayMetrics.density).toInt(), 0, 0)
-            }
-            splitRow.addView(TextView(this@MainActivity).apply {
-                text = "Раздельный VPN"
-                textSize = 14f
-                setTextColor(Color.WHITE)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            splitToggle = Switch(this@MainActivity).apply {
-                isChecked = currentSplitMode() != SPLIT_OFF
-                contentDescription = "Включить раздельный VPN"
-                setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
-            }
-            splitRow.addView(splitToggle, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+            addView(input, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() })
-            splitRow.addView(ImageButton(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_settings)
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                setBackgroundColor(Color.TRANSPARENT)
-                contentDescription = "Настройки раздельного VPN"
-                setPadding(8, 8, 8, 8)
-                setOnClickListener { showSplitTunnelingDialog() }
-            }, LinearLayout.LayoutParams(
-                (40 * resources.displayMetrics.density).toInt(),
-                (40 * resources.displayMetrics.density).toInt()
             ))
-            addView(splitRow, matchWrap())
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Настройки")
+            .setTitle("Предварительные настройки")
             .setView(content)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
@@ -564,6 +595,17 @@ class MainActivity : Activity() {
                         }
                     })
                     list.addView(row, matchWrap())
+                    if (packageId != apps.last().first) {
+                        list.addView(View(this).apply {
+                            setBackgroundColor(Color.rgb(67, 78, 94))
+                        }, LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            (1 * density).toInt()
+                        ).apply {
+                            leftMargin = (48 * density).toInt()
+                            rightMargin = (8 * density).toInt()
+                        })
+                    }
                 }
                 val scroll = ScrollView(this).apply {
                     isFillViewport = true
