@@ -301,7 +301,7 @@ class JuniVpnService : VpnService() {
                     "internet=${capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)}; " +
                     "metered=${!capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED).orFalse()}; " +
                     "dnsServers=${properties?.dnsServers?.joinToString(",")}; " +
-                    "privateDnsActive=${properties?.isPrivateDnsActive}"
+                    "privateDnsActive=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) properties?.isPrivateDnsActive else "unsupported"}"
             )
         }.onFailure {
             DiagnosticLog.append(this, "ANDROID_NETWORK", "Не удалось получить snapshot сети: ${it.javaClass.simpleName}", it)
