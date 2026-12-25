@@ -297,6 +297,9 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Лог скопирован", Toast.LENGTH_SHORT).show()
             }
         }, buttonParams())
+        logContent.addView(makeButton("СОХРАНИТЬ ЛОГ В ФАЙЛ").apply {
+            setOnClickListener { createDiagnosticLogDocument() }
+        }, buttonParams())
 
         panel.addView(logContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -328,6 +331,17 @@ class MainActivity : Activity() {
         if (!::diagnosticInput.isInitialized) return
         diagnosticInput.setText(DiagnosticLog.read(this))
         diagnosticInput.post { diagnosticInput.setSelection(diagnosticInput.text.length) }
+    }
+
+    private fun createDiagnosticLogDocument() {
+        val timestamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, "juni-vpn-diagnostic-$timestamp.txt")
+        }
+        startActivityForResult(intent, diagnosticSaveRequest)
     }
 
     private fun diagnosticLogsEnabled(): Boolean =
@@ -817,6 +831,20 @@ class MainActivity : Activity() {
             pendingProfileJson = null
             if (resultCode == RESULT_OK && raw != null) startVpnService(raw)
             else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
+        } else if (requestCode == diagnosticSaveRequest && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                runCatching {
+                    val log = DiagnosticLog.read(this)
+                    contentResolver.openOutputStream(uri, "w")?.use {
+                        it.write(log.toByteArray(Charsets.UTF_8))
+                    } ?: error("Не удалось открыть файл для записи")
+                }.onSuccess {
+                    Toast.makeText(this, "Диагностический лог сохранён", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Не удалось сохранить лог: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -1154,6 +1182,7 @@ class MainActivity : Activity() {
     ).apply { topMargin = 8 }
 
     companion object {
+        private const val diagnosticSaveRequest = 4109
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
