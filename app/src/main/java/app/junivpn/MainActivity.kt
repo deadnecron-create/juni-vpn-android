@@ -45,7 +45,10 @@ class MainActivity : Activity() {
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == DiagnosticLog.ACTION_UPDATED) { refreshDiagnosticLog(); return }
+            if (intent?.action == DiagnosticLog.ACTION_UPDATED) {
+                if (diagnosticLogsEnabled()) refreshDiagnosticLog()
+                return
+            }
             if (intent?.action != JuniVpnService.ACTION_STATUS) return
             val state = intent.getStringExtra(JuniVpnService.EXTRA_STATE)
                 ?: JuniVpnService.STATE_DISCONNECTED
@@ -58,7 +61,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Do not show a previous app session when the UI is opened again.
-        DiagnosticLog.clear(this)
+        if (diagnosticLogsEnabled()) DiagnosticLog.clear(this)
+        else DiagnosticLog.clear(this)
         window.statusBarColor = Color.rgb(13, 16, 23)
         window.navigationBarColor = Color.rgb(13, 16, 23)
 
@@ -239,7 +243,7 @@ class MainActivity : Activity() {
             vlessPanel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply { setOnClickListener { showAddProfileDialog() } }, buttonParams())
         }
         vlessPanel.addView(connectButton, buttonParams())
-        addDiagnosticPanel()
+        if (diagnosticLogsEnabled()) addDiagnosticPanel()
         connectButton.isEnabled = profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED
         connectButton.alpha = if (connectButton.isEnabled) 1f else 0.45f
     }
@@ -326,7 +330,22 @@ class MainActivity : Activity() {
         diagnosticInput.post { diagnosticInput.setSelection(diagnosticInput.text.length) }
     }
 
+    private fun diagnosticLogsEnabled(): Boolean =
+        preferences.getBoolean(KEY_DIAGNOSTIC_LOGS, false)
+
+    private fun addSectionDivider(parent: LinearLayout, double: Boolean = false, topSpaceDp: Int = 0) {
+        val density = resources.displayMetrics.density
+        if (topSpaceDp > 0) parent.addView(View(this), LinearLayout.LayoutParams(1, (topSpaceDp * density).toInt()))
+        repeat(if (double) 2 else 1) {
+            parent.addView(View(this).apply { setBackgroundColor(Color.rgb(67, 78, 94)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()).apply {
+                    topMargin = if (double && it == 1) (3 * density).toInt() else 0
+                })
+        }
+    }
+
     private fun showSettingsDialog() {
+        val density = resources.displayMetrics.density
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
@@ -335,7 +354,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        splitRow.addView(TextView(this@MainActivity).apply {
+        splitRow.addView(TextView(this).apply {
             text = "Раздельный VPN"
             textSize = 14f
             setTextColor(Color.WHITE)
@@ -345,10 +364,7 @@ class MainActivity : Activity() {
             contentDescription = "Включить раздельный VPN"
             setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
         }
-        splitRow.addView(splitToggle, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() })
+        splitRow.addView(splitToggle)
         splitRow.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_settings)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -356,12 +372,13 @@ class MainActivity : Activity() {
             contentDescription = "Настройки раздельного VPN"
             setPadding(8, 8, 8, 8)
             setOnClickListener { showSplitTunnelingDialog() }
-        }, LinearLayout.LayoutParams(
-            (40 * resources.displayMetrics.density).toInt(),
-            (40 * resources.displayMetrics.density).toInt()
-        ))
+        }, LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()))
         content.addView(splitRow, matchWrap())
-        content.addView(makeButton("ПРЕДВАРИТЕЛЬНЫЕ НАСТРОЙКИ").apply {
+
+        // Visually separate global settings from user-facing connection settings.
+        addSectionDivider(content, double = true, topSpaceDp = 14)
+        content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
+        content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
             setOnClickListener { showAdvancedSettingsDialog() }
         }, buttonParams())
 
@@ -374,12 +391,11 @@ class MainActivity : Activity() {
 
     private fun showAdvancedSettingsDialog() {
         val density = resources.displayMetrics.density
-        val input = EditText(this).apply {
-            setText(preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL))
-            hint = "https://ya.ru/"
+        fun styledInput(value: String, hintText: String, inputTypeValue: Int) = EditText(this).apply {
+            setText(value)
+            hint = hintText
             setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            inputType = inputTypeValue
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(105, 118, 137))
             textSize = 14f
@@ -389,7 +405,22 @@ class MainActivity : Activity() {
                 setStroke((1 * density).toInt(), Color.rgb(74, 88, 108))
                 cornerRadius = 8 * density
             }
-            setSelection(text.length)
+        }
+        val urlInput = styledInput(
+            preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL) ?: DEFAULT_CONNECTIVITY_URL,
+            "https://ya.ru/",
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val dnsInput = styledInput(
+            preferences.getString(KEY_DNS_OVERRIDE, "") ?: "",
+            "1.1.1.1",
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val logsSwitch = Switch(this).apply {
+            text = "Диагностические логи"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            isChecked = diagnosticLogsEnabled()
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -401,55 +432,73 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 6)
             }, matchWrap())
             addView(TextView(this@MainActivity).apply {
-                text = "Используется для предварительной проверки доступности сервера через выбранный Xray outbound. Укажи HTTPS-адрес, доступный из твоей сети."
+                text = "Используется для предварительной проверки доступности сервера через выбранный Xray outbound."
                 textSize = 12f
                 setTextColor(Color.rgb(160, 174, 195))
                 setPadding(0, 0, 0, 10)
             }, matchWrap())
-            addView(input, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            addView(urlInput, matchWrap())
+            addSectionDivider(this, topSpaceDp = 14)
+            addSectionDivider(this, topSpaceDp = 10)
+            addView(TextView(this@MainActivity).apply {
+                text = "Переопределить DNS по умолчанию"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, 6)
+            }, matchWrap())
+            addView(TextView(this@MainActivity).apply {
+                text = "Оставь поле пустым, чтобы использовать 1.1.1.1."
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, 10)
+            }, matchWrap())
+            addView(dnsInput, matchWrap())
+            addSectionDivider(this, topSpaceDp = 14)
+            addView(logsSwitch, matchWrap())
+            addSectionDivider(this, topSpaceDp = 8)
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Предварительные настройки")
+            .setTitle("Глобальные настройки")
             .setView(content)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
-            .setNeutralButton("ПО УМОЛЧАНИЮ", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val value = input.text.toString().trim()
-                val uri = runCatching { java.net.URI(value) }.getOrNull()
-                if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() ||
-                    !uri.userInfo.isNullOrBlank()
-                ) {
-                    input.error = "Нужен корректный HTTPS-адрес"
+                val url = urlInput.text.toString().trim()
+                val uri = runCatching { java.net.URI(url) }.getOrNull()
+                if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() || !uri.userInfo.isNullOrBlank()) {
+                    urlInput.error = "Нужен корректный HTTPS-адрес"
                     return@setOnClickListener
                 }
-                preferences.edit().putString(KEY_CONNECTIVITY_URL, value).apply()
-                Toast.makeText(this, "Адрес проверки сохранён", Toast.LENGTH_SHORT).show()
+                val dns = dnsInput.text.toString().trim()
+                if (dns.isNotEmpty()) {
+                    val validIp = runCatching {
+                        val parsed = java.net.InetAddress.getByName(dns)
+                        parsed.hostAddress.equals(dns, ignoreCase = true) &&
+                            (parsed is java.net.Inet4Address || parsed is java.net.Inet6Address)
+                    }.getOrDefault(false)
+                    if (!validIp) {
+                        dnsInput.error = "Укажи корректный IPv4- или IPv6-адрес"
+                        return@setOnClickListener
+                    }
+                }
+                val oldLogsEnabled = diagnosticLogsEnabled()
+                preferences.edit()
+                    .putString(KEY_CONNECTIVITY_URL, url)
+                    .putString(KEY_DNS_OVERRIDE, dns)
+                    .putBoolean(KEY_DIAGNOSTIC_LOGS, logsSwitch.isChecked)
+                    .apply()
+                if (oldLogsEnabled != logsSwitch.isChecked) {
+                    if (logsSwitch.isChecked) DiagnosticLog.clear(this)
+                    else DiagnosticLog.clear(this)
+                    recreate()
+                }
+                Toast.makeText(this, "Глобальные настройки сохранены", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
-            }
-            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                input.setText(DEFAULT_CONNECTIVITY_URL)
             }
         }
         dialog.show()
-    }
-
-    private fun currentSplitMode(): String =
-        preferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
-
-    private fun setSplitEnabled(enabled: Boolean) {
-        val mode = if (enabled) {
-            preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED) ?: SPLIT_BYPASS_SELECTED
-        } else SPLIT_OFF
-        preferences.edit().putString(KEY_SPLIT_MODE, mode).apply()
-        if (vpnState == JuniVpnService.STATE_CONNECTED) {
-            Toast.makeText(this, "Настройка сохранена. Переподключи VPN, чтобы применить её.", Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun showSplitTunnelingDialog() {
@@ -799,7 +848,9 @@ class MainActivity : Activity() {
         applyVpnState(restoredState, if (restoredState == JuniVpnService.STATE_DISCONNECTED && savedState != restoredState) {
             "Состояние подключения устарело"
         } else savedMessage)
-        val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply { addAction(DiagnosticLog.ACTION_UPDATED) }
+        val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply {
+            if (diagnosticLogsEnabled()) addAction(DiagnosticLog.ACTION_UPDATED)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(vpnStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -814,7 +865,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) DiagnosticLog.clear(this)
+        if (isFinishing && diagnosticLogsEnabled()) DiagnosticLog.clear(this)
         super.onDestroy()
     }
 
@@ -1073,6 +1124,8 @@ class MainActivity : Activity() {
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_DNS_OVERRIDE = "dns_override"
+        private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         private const val KEY_SPLIT_MODE = "split_tunnel_mode"
         private const val KEY_SPLIT_LAST_MODE = "split_tunnel_last_mode"
         private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
