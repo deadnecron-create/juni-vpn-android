@@ -11,12 +11,13 @@ import java.io.File
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
+import app.junivpn.core.VpnEngine
 import org.json.JSONObject
 
 /** Owns the Android TUN descriptor and the matching libXray instance. */
 class JuniVpnService : VpnService() {
     @Volatile private var tun: ParcelFileDescriptor? = null
-    @Volatile private var engine: LibXrayClient? = null
+    @Volatile private var engine: VpnEngine? = null
     @Volatile private var cancelRequested = false
     @Volatile private var workerActive = false
     @Volatile private var serverAddress: String = "Сервер не определён"
@@ -87,7 +88,7 @@ class JuniVpnService : VpnService() {
                 // It runs in an isolated instance before the system-wide TUN is established.
                 val pingStarted = System.currentTimeMillis()
                 DiagnosticLog.append(this, "PING", "Вызов libXray pingBatch")
-                val pingResult = LibXrayClient(this).ping(config, ATTEMPT_TIMEOUT_SECONDS, connectivityUrl)
+                val pingResult = LibXrayClient(this).probe(config, ATTEMPT_TIMEOUT_SECONDS, connectivityUrl)
                 DiagnosticLog.append(this, "PING", "Успех за ${System.currentTimeMillis() - pingStarted} ms; success=${pingResult.optBoolean("success", false)}")
 
                 if (cancelRequested) {
@@ -113,24 +114,6 @@ class JuniVpnService : VpnService() {
                     .addRoute("::", 0)
                 DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
 
-                val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
-                val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
-                when (splitMode) {
-                    SPLIT_BYPASS_SELECTED -> {
-                        selectedPackages.forEach { builder.addDisallowedApplication(it) }
-                        DiagnosticLog.append(this, "SPLIT", "Все приложения через VPN; исключений: ${selectedPackages.size}")
-                    }
-                    SPLIT_VPN_SELECTED -> {
-                        check(selectedPackages.isNotEmpty()) {
-                            "Для режима «Все без VPN, за исключением» выбери хотя бы одно приложение"
-                        }
-                        selectedPackages.forEach { builder.addAllowedApplication(it) }
-                        DiagnosticLog.append(this, "SPLIT", "Только выбранные приложения через VPN; выбрано: ${selectedPackages.size}")
-                    }
-                    else -> DiagnosticLog.append(this, "SPLIT", "Раздельный VPN выключен; весь трафик направляется в VPN")
-                }
-
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
                 DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}")
@@ -138,13 +121,13 @@ class JuniVpnService : VpnService() {
 
                 val client = LibXrayClient(this)
                 engine = client
-                client.prepareDnsAndSocketProtection(if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53")
+                client.prepare(if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
 
                 check(!cancelRequested) { "Остановлено пользователем" }
-                check(client.state().optJSONObject("data")?.optBoolean("running", false) == true) {
+                check(client.isRunning()) {
                     "Xray не перешёл в состояние running"
                 }
 
@@ -401,11 +384,6 @@ class JuniVpnService : VpnService() {
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
         private const val KEY_DNS_OVERRIDE = "dns_override"
         private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
-        private const val KEY_SPLIT_MODE = "split_tunnel_mode"
-        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
-        private const val SPLIT_OFF = "off"
-        private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
-        private const val SPLIT_VPN_SELECTED = "vpn_selected"
         private const val KEY_LAST_STATE = "vpn_last_state"
         private const val KEY_LAST_MESSAGE = "vpn_last_message"
         private const val KEY_LAST_STATE_AT = "vpn_last_state_at"
