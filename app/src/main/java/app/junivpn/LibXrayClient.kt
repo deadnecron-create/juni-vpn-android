@@ -11,6 +11,8 @@ import java.lang.reflect.Proxy
  */
 internal class LibXrayClient(private val vpnService: VpnService) {
     private val apiClass by lazy { Class.forName("libXray.LibXray") }
+    // Keep the gomobile callback strongly reachable for the lifetime of Xray.
+    private var tunFlowAdmission: Any? = null
 
     private fun invoke(method: String, payload: JSONObject = JSONObject()): JSONObject {
         DiagnosticLog.append(vpnService, "LIBXRAY", "Вызов метода $method")
@@ -36,7 +38,11 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 "protectFd" -> {
                     val fd = (args?.getOrNull(0) as? Number)?.toInt()
                         ?: return@newProxyInstance false
-                    vpnService.protect(fd)
+                    val protected = vpnService.protect(fd)
+                    if (!protected) {
+                        DiagnosticLog.append(vpnService, "SOCKET_PROTECT", "VpnService.protect() отказал для fd=$fd")
+                    }
+                    protected
                 }
                 "toString" -> "JuniVpnSocketProtector"
                 "hashCode" -> System.identityHashCode(this)
@@ -46,17 +52,60 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         }
     }
 
+    private fun registerTunFlowDiagnostics() {
+        val admissionType = Class.forName("libXray.TunFlowAdmission")
+        val admission = Proxy.newProxyInstance(
+            admissionType.classLoader,
+            arrayOf(admissionType)
+        ) { _, method, args ->
+            when (method.name) {
+                "admit" -> {
+                    val network = args?.getOrNull(0)?.toString() ?: "unknown"
+                    val sourceIp = args?.getOrNull(1)?.toString() ?: "?"
+                    val sourcePort = (args?.getOrNull(2) as? Number)?.toInt() ?: -1
+                    val destinationIp = args?.getOrNull(3)?.toString() ?: "?"
+                    val destinationPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
+
+                    // This observes flow admission only; it does not prove delivery.
+                    // DoH over TCP/443 is intentionally not inferred from port alone.
+                    if (destinationPort == 53 || destinationPort == 853) {
+                        DiagnosticLog.append(
+                            vpnService,
+                            "TUN_DNS",
+                            "$network $sourceIp:$sourcePort -> $destinationIp:$destinationPort; flow admitted"
+                        )
+                    }
+                    true
+                }
+                "toString" -> "JuniVpnTunFlowAdmission"
+                "hashCode" -> System.identityHashCode(this)
+                "equals" -> false
+                else -> false
+            }
+        }
+        apiClass.getMethod("setTunFlowAdmission", admissionType).invoke(null, admission)
+        tunFlowAdmission = admission
+        DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback зарегистрирован; наблюдение UDP/TCP 53 и 853 включено")
+    }
+
     fun prepareDnsAndSocketProtection(dnsEndpoint: String) {
         val controller = dialerController()
-        apiClass.getMethod("registerDialerController", controller.javaClass.interfaces.first())
+        val controllerType = controller.javaClass.interfaces.first()
+        DiagnosticLog.append(vpnService, "SOCKET_PROTECT", "Регистрация libXray dialer/listener protect callbacks")
+        apiClass.getMethod("registerDialerController", controllerType)
             .invoke(null, controller)
-        apiClass.getMethod("registerListenerController", controller.javaClass.interfaces.first())
+        apiClass.getMethod("registerListenerController", controllerType)
             .invoke(null, controller)
-        apiClass.getMethod(
-            "setDNS",
-            controller.javaClass.interfaces.first(),
-            String::class.java
-        ).invoke(null, controller, dnsEndpoint)
+        registerTunFlowDiagnostics()
+        DiagnosticLog.append(vpnService, "DNS_POLICY", "Вызов libXray setDNS($dnsEndpoint)")
+        try {
+            apiClass.getMethod("setDNS", controllerType, String::class.java)
+                .invoke(null, controller, dnsEndpoint)
+            DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray setDNS завершился без исключения")
+        } catch (error: Throwable) {
+            DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray setDNS завершился ошибкой", error)
+            throw error
+        }
     }
 
     fun start(config: JSONObject, tunFd: Int) {
@@ -89,7 +138,20 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         try {
             invoke("stopXray")
         } finally {
-            apiClass.getMethod("resetDNS").invoke(null)
+            try {
+                apiClass.getMethod("setTunFlowAdmission", Class.forName("libXray.TunFlowAdmission"))
+                    .invoke(null, null)
+                tunFlowAdmission = null
+                DiagnosticLog.append(vpnService, "TUN_DNS", "libXray TUN flow admission callback снят")
+            } finally {
+                try {
+                    apiClass.getMethod("resetDNS").invoke(null)
+                    DiagnosticLog.append(vpnService, "DNS_POLICY", "libXray resetDNS выполнен; системный resolver процесса восстановлен")
+                } catch (error: Throwable) {
+                    DiagnosticLog.append(vpnService, "DNS_POLICY", "Ошибка libXray resetDNS", error)
+                    throw error
+                }
+            }
         }
     }
 
