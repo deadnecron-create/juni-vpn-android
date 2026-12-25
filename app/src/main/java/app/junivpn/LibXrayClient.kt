@@ -125,5 +125,5 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
         return result
     }
 
-    override fun isRunning(): Boolean = invoke("getXrayState")\n        .optJSONObject("data")?.optBoolean("running", false) == true
+    override fun isRunning(): Boolean =\n        invoke("getXrayState").optJSONObject("data")?.optBoolean("running", false) == true
 }
