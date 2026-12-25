@@ -96,6 +96,7 @@ class JuniVpnService : VpnService() {
                 }
 
                 DiagnosticLog.append(this, "TUN", "Проверка пройдена; подготовка Android TUN")
+                logActiveNetworkSnapshot("before_tun")
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
@@ -135,6 +136,7 @@ class JuniVpnService : VpnService() {
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
                 DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}")
+                logActiveNetworkSnapshot("after_tun_establish")
                 tun = established
 
                 val client = LibXrayClient(this)
@@ -276,6 +278,37 @@ class JuniVpnService : VpnService() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
+
+    private fun logActiveNetworkSnapshot(stage: String) {
+        runCatching {
+            val manager = getSystemService(android.net.ConnectivityManager::class.java)
+            val network = manager.activeNetwork
+            val capabilities = network?.let(manager::getNetworkCapabilities)
+            val properties = network?.let(manager::getLinkProperties)
+            val transports = listOf(
+                android.net.NetworkCapabilities.TRANSPORT_WIFI to "WIFI",
+                android.net.NetworkCapabilities.TRANSPORT_CELLULAR to "CELLULAR",
+                android.net.NetworkCapabilities.TRANSPORT_ETHERNET to "ETHERNET",
+                android.net.NetworkCapabilities.TRANSPORT_VPN to "VPN",
+                android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH to "BLUETOOTH"
+            ).filter { (transport, _) -> capabilities?.hasTransport(transport) == true }
+                .joinToString(",") { it.second }
+            DiagnosticLog.append(
+                this,
+                "ANDROID_NETWORK",
+                "stage=$stage; network=$network; transports=$transports; " +
+                    "validated=${capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)}; " +
+                    "internet=${capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)}; " +
+                    "metered=${!capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED).orFalse()}; " +
+                    "dnsServers=${properties?.dnsServers?.joinToString(",")}; " +
+                    "privateDnsActive=${properties?.isPrivateDnsActive}"
+            )
+        }.onFailure {
+            DiagnosticLog.append(this, "ANDROID_NETWORK", "Не удалось получить snapshot сети: ${it.javaClass.simpleName}", it)
+        }
+    }
+
+    private fun Boolean?.orFalse(): Boolean = this ?: false
 
     private fun resetTrafficCounters() {
         lastRx = 0L
