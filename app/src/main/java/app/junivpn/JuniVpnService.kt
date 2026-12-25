@@ -138,7 +138,7 @@ class JuniVpnService : VpnService() {
 
                 val client = LibXrayClient(this)
                 engine = client
-                client.prepareDnsAndSocketProtection("$dnsAddress:53")
+                client.prepareDnsAndSocketProtection(if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
