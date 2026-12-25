@@ -441,7 +441,7 @@ class MainActivity : Activity() {
             addSectionDivider(this, topSpaceDp = 14)
             addSectionDivider(this, topSpaceDp = 10)
             addView(TextView(this@MainActivity).apply {
-                text = "Переопределить DNS по умолчанию"
+                text = "Переопределить ДНС по умолчанию"
                 textSize = 13f
                 setTextColor(Color.WHITE)
                 setPadding(0, 0, 0, 6)
