@@ -226,6 +226,7 @@ class JuniVpnService : VpnService() {
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPendingIntent())
             .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPendingIntent())
             .build()
 
@@ -239,6 +240,19 @@ class JuniVpnService : VpnService() {
         }
     }
 
+    private fun openAppPendingIntent() = PendingIntent.getActivity(
+        this,
+        2,
+        Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NEW_TASK
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     private fun stopPendingIntent() = PendingIntent.getService(
         this, 1, Intent(this, JuniVpnService::class.java).setAction(ACTION_STOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -251,6 +265,7 @@ class JuniVpnService : VpnService() {
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPendingIntent())
             .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPendingIntent())
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
@@ -316,6 +331,7 @@ class JuniVpnService : VpnService() {
             .setStyle(NotificationCompat.BigTextStyle().bigText("$serverAddress\n$trafficText"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPendingIntent())
             .setShowWhen(false)
             .addAction(android.R.drawable.ic_media_pause, "Отключить", stopPendingIntent())
             .build()
