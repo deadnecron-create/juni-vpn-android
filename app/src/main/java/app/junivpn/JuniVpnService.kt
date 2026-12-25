@@ -108,6 +108,24 @@ class JuniVpnService : VpnService() {
                     .addAddress("fd77:4a75:6e69::1", 128)
                     .addRoute("::", 0)
 
+                val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+                val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
+                when (splitMode) {
+                    SPLIT_BYPASS_SELECTED -> {
+                        selectedPackages.forEach { builder.addDisallowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT", "Все приложения через VPN; исключений: ${selectedPackages.size}")
+                    }
+                    SPLIT_VPN_SELECTED -> {
+                        check(selectedPackages.isNotEmpty()) {
+                            "Для режима «Все без VPN, за исключением» выбери хотя бы одно приложение"
+                        }
+                        selectedPackages.forEach { builder.addAllowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT", "Только выбранные приложения через VPN; выбрано: ${selectedPackages.size}")
+                    }
+                    else -> DiagnosticLog.append(this, "SPLIT", "Раздельный VPN выключен; весь трафик направляется в VPN")
+                }
+
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
                 DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}")
@@ -360,6 +378,11 @@ class JuniVpnService : VpnService() {
         private const val RETRY_DELAY_MS = 2_000L
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_SPLIT_MODE = "split_tunnel_mode"
+        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
+        private const val SPLIT_OFF = "off"
+        private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
+        private const val SPLIT_VPN_SELECTED = "vpn_selected"
         private const val KEY_LAST_STATE = "vpn_last_state"
         private const val KEY_LAST_MESSAGE = "vpn_last_message"
         private const val KEY_LAST_STATE_AT = "vpn_last_state_at"
