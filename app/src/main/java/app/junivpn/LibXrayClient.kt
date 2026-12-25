@@ -116,7 +116,6 @@ internal class LibXrayClient(private val vpnService: VpnService) {
     }
 
     fun start(config: JSONObject, tunFd: Int) {
-        blockQuicForDiagnostics(config)
         // libXray v26.12.22 expects runtime environment values as strings
         // in the root env object. The TUN fd is passed via xray.tun.fd.
         val env = config.optJSONObject("env") ?: JSONObject().also { config.put("env", it) }
