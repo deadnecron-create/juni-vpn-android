@@ -99,14 +99,19 @@ class JuniVpnService : VpnService() {
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
+                val dnsAddress = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                    .getString(KEY_DNS_OVERRIDE, "")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: DNS_IPV4
                 val builder = Builder()
                     .setSession("Juni VPN")
                     .setMtu(1500)
                     .addAddress("10.77.0.1", 32)
                     .addRoute("0.0.0.0", 0)
-                    .addDnsServer(DNS_IPV4)
+                    .addDnsServer(dnsAddress)
                     .addAddress("fd77:4a75:6e69::1", 128)
                     .addRoute("::", 0)
+                DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
 
                 val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
                 val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
@@ -133,7 +138,7 @@ class JuniVpnService : VpnService() {
 
                 val client = LibXrayClient(this)
                 engine = client
-                client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
+                client.prepareDnsAndSocketProtection("$dnsAddress:53")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
@@ -378,6 +383,8 @@ class JuniVpnService : VpnService() {
         private const val RETRY_DELAY_MS = 2_000L
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_DNS_OVERRIDE = "dns_override"
+        private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         private const val KEY_SPLIT_MODE = "split_tunnel_mode"
         private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
         private const val SPLIT_OFF = "off"
