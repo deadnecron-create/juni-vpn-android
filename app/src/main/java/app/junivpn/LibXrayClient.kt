@@ -1,6 +1,8 @@
 package app.junivpn
 
 import android.net.VpnService
+import app.junivpn.core.VpnEngine
+import app.junivpn.core.XrayConfigPolicy
 import org.json.JSONObject
 import java.lang.reflect.Proxy
 
@@ -9,7 +11,7 @@ import java.lang.reflect.Proxy
  * by gomobile, so use their actual runtime interfaces rather than guessed
  * Kotlin declarations.
  */
-internal class LibXrayClient(private val vpnService: VpnService) {
+internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
     private val apiClass by lazy { Class.forName("libXray.LibXray") }
 
     private fun invoke(method: String, payload: JSONObject = JSONObject()): JSONObject {
@@ -46,7 +48,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         }
     }
 
-    fun prepareDnsAndSocketProtection(dnsEndpoint: String) {
+    override fun prepare(dnsEndpoint: String) {
         val controller = dialerController()
         apiClass.getMethod("registerDialerController", controller.javaClass.interfaces.first())
             .invoke(null, controller)
@@ -59,8 +61,8 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         ).invoke(null, controller, dnsEndpoint)
     }
 
-    fun start(config: JSONObject, tunFd: Int) {
-        // libXray v26.12.22 expects runtime environment values as strings
+    override fun start(config: JSONObject, tunFd: Int) {
+        val policy = XrayConfigPolicy.forQuic(config)\n        config = policy.config\n        policy.changes.forEach { DiagnosticLog.append(vpnService, "QUIC_POLICY", it) }\n\n        // libXray v26.12.22 expects runtime environment values as strings
         // in the root env object. The TUN fd is passed via xray.tun.fd.
         val env = config.optJSONObject("env") ?: JSONObject().also { config.put("env", it) }
         env.put("xray.tun.fd", tunFd.toString())
@@ -85,7 +87,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         invoke("runXray", JSONObject().put("xrayJson", config.toString()))
     }
 
-    fun stop() {
+    override fun stop() {
         try {
             invoke("stopXray")
         } finally {
@@ -93,7 +95,7 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         }
     }
 
-    fun ping(config: JSONObject, timeoutSeconds: Int, url: String): JSONObject {
+    override fun probe(config: JSONObject, timeoutSeconds: Int, url: String): JSONObject {
         val outbounds = config.optJSONArray("outbounds")
         val selectedOutbound = (0 until (outbounds?.length() ?: 0))
             .mapNotNull { index -> outbounds?.optJSONObject(index) }
@@ -123,5 +125,5 @@ internal class LibXrayClient(private val vpnService: VpnService) {
         return result
     }
 
-    fun state(): JSONObject = invoke("getXrayState")
+    override fun isRunning(): Boolean = invoke("getXrayState")\n        .optJSONObject("data")?.optBoolean("running", false) == true
 }
