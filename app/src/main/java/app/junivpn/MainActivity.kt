@@ -473,11 +473,17 @@ class MainActivity : Activity() {
                 }
                 val dns = dnsInput.text.toString().trim()
                 if (dns.isNotEmpty()) {
-                    val validIp = runCatching {
-                        val parsed = java.net.InetAddress.getByName(dns)
-                        parsed.hostAddress.equals(dns, ignoreCase = true) &&
-                            (parsed is java.net.Inet4Address || parsed is java.net.Inet6Address)
-                    }.getOrDefault(false)
+                    val validIp = if (dns.contains(":")) {
+                        runCatching {
+                            java.net.InetAddress.getByName(dns) is java.net.Inet6Address
+                        }.getOrDefault(false)
+                    } else {
+                        val octets = dns.split(".")
+                        octets.size == 4 && octets.all { part ->
+                            part.isNotEmpty() && part.all(Char::isDigit) &&
+                                part.toIntOrNull()?.let { it in 0..255 } == true
+                        }
+                    }
                     if (!validIp) {
                         dnsInput.error = "Укажи корректный IPv4- или IPv6-адрес"
                         return@setOnClickListener
