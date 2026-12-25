@@ -507,6 +507,34 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun currentSplitMode(): String =
+        preferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+
+    private fun setSplitEnabled(enabled: Boolean) {
+        val editor = preferences.edit()
+        if (enabled) {
+            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED)
+                ?.takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
+                ?: SPLIT_BYPASS_SELECTED
+            editor.putString(KEY_SPLIT_MODE, lastMode)
+                .putString(KEY_SPLIT_LAST_MODE, lastMode)
+        } else {
+            val current = currentSplitMode()
+            if (current == SPLIT_BYPASS_SELECTED || current == SPLIT_VPN_SELECTED) {
+                editor.putString(KEY_SPLIT_LAST_MODE, current)
+            }
+            editor.putString(KEY_SPLIT_MODE, SPLIT_OFF)
+        }
+        editor.apply()
+        if (vpnState == JuniVpnService.STATE_CONNECTED) {
+            Toast.makeText(
+                this,
+                "Настройка сохранена. Переподключи VPN, чтобы применить изменения.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun showSplitTunnelingDialog() {
         val values = arrayOf(SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
         val labels = arrayOf(
