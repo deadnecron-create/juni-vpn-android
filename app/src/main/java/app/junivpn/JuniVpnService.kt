@@ -99,14 +99,37 @@ class JuniVpnService : VpnService() {
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
+                val dnsAddress = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                    .getString(KEY_DNS_OVERRIDE, "")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: DNS_IPV4
                 val builder = Builder()
                     .setSession("Juni VPN")
                     .setMtu(1500)
                     .addAddress("10.77.0.1", 32)
                     .addRoute("0.0.0.0", 0)
-                    .addDnsServer(DNS_IPV4)
+                    .addDnsServer(dnsAddress)
                     .addAddress("fd77:4a75:6e69::1", 128)
                     .addRoute("::", 0)
+                DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
+
+                val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+                val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
+                when (splitMode) {
+                    SPLIT_BYPASS_SELECTED -> {
+                        selectedPackages.forEach { builder.addDisallowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT", "Все приложения через VPN; исключений: ${selectedPackages.size}")
+                    }
+                    SPLIT_VPN_SELECTED -> {
+                        check(selectedPackages.isNotEmpty()) {
+                            "Для режима «Все без VPN, за исключением» выбери хотя бы одно приложение"
+                        }
+                        selectedPackages.forEach { builder.addAllowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT", "Только выбранные приложения через VPN; выбрано: ${selectedPackages.size}")
+                    }
+                    else -> DiagnosticLog.append(this, "SPLIT", "Раздельный VPN выключен; весь трафик направляется в VPN")
+                }
 
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
@@ -115,7 +138,7 @@ class JuniVpnService : VpnService() {
 
                 val client = LibXrayClient(this)
                 engine = client
-                client.prepareDnsAndSocketProtection("$DNS_IPV4:53")
+                client.prepareDnsAndSocketProtection(if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
@@ -203,6 +226,7 @@ class JuniVpnService : VpnService() {
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPendingIntent())
             .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPendingIntent())
             .build()
 
@@ -216,6 +240,19 @@ class JuniVpnService : VpnService() {
         }
     }
 
+    private fun openAppPendingIntent() = PendingIntent.getActivity(
+        this,
+        2,
+        Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NEW_TASK
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     private fun stopPendingIntent() = PendingIntent.getService(
         this, 1, Intent(this, JuniVpnService::class.java).setAction(ACTION_STOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -228,6 +265,7 @@ class JuniVpnService : VpnService() {
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPendingIntent())
             .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPendingIntent())
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
@@ -293,6 +331,7 @@ class JuniVpnService : VpnService() {
             .setStyle(NotificationCompat.BigTextStyle().bigText("$serverAddress\n$trafficText"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPendingIntent())
             .setShowWhen(false)
             .addAction(android.R.drawable.ic_media_pause, "Отключить", stopPendingIntent())
             .build()
@@ -360,6 +399,13 @@ class JuniVpnService : VpnService() {
         private const val RETRY_DELAY_MS = 2_000L
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_DNS_OVERRIDE = "dns_override"
+        private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
+        private const val KEY_SPLIT_MODE = "split_tunnel_mode"
+        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
+        private const val SPLIT_OFF = "off"
+        private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
+        private const val SPLIT_VPN_SELECTED = "vpn_selected"
         private const val KEY_LAST_STATE = "vpn_last_state"
         private const val KEY_LAST_MESSAGE = "vpn_last_message"
         private const val KEY_LAST_STATE_AT = "vpn_last_state_at"

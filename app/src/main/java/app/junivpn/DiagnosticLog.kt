@@ -14,6 +14,9 @@ internal object DiagnosticLog {
 
     @Synchronized
     fun append(context: Context, stage: String, message: String, error: Throwable? = null) {
+        val enabled = context.getSharedPreferences("juni_preferences", Context.MODE_PRIVATE)
+            .getBoolean("diagnostic_logs_enabled", false)
+        if (!enabled) return
         val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
         val entry = buildString {
             append(timestamp).append(" [").append(stage).append("] ").append(sanitize(message))

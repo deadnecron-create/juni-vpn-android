@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
 import android.widget.Toast
+import android.widget.Switch
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
@@ -39,10 +40,15 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var diagnosticInput: EditText
     private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
+    private var splitToggle: Switch? = null
+    private var applicationPickerOpening = false
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == DiagnosticLog.ACTION_UPDATED) { refreshDiagnosticLog(); return }
+            if (intent?.action == DiagnosticLog.ACTION_UPDATED) {
+                if (diagnosticLogsEnabled()) refreshDiagnosticLog()
+                return
+            }
             if (intent?.action != JuniVpnService.ACTION_STATUS) return
             val state = intent.getStringExtra(JuniVpnService.EXTRA_STATE)
                 ?: JuniVpnService.STATE_DISCONNECTED
@@ -55,7 +61,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Do not show a previous app session when the UI is opened again.
-        DiagnosticLog.clear(this)
+        if (diagnosticLogsEnabled()) DiagnosticLog.clear(this)
+        else DiagnosticLog.clear(this)
         window.statusBarColor = Color.rgb(13, 16, 23)
         window.navigationBarColor = Color.rgb(13, 16, 23)
 
@@ -236,7 +243,7 @@ class MainActivity : Activity() {
             vlessPanel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply { setOnClickListener { showAddProfileDialog() } }, buttonParams())
         }
         vlessPanel.addView(connectButton, buttonParams())
-        addDiagnosticPanel()
+        if (diagnosticLogsEnabled()) addDiagnosticPanel()
         connectButton.isEnabled = profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED
         connectButton.alpha = if (connectButton.isEnabled) 1f else 0.45f
     }
@@ -323,55 +330,416 @@ class MainActivity : Activity() {
         diagnosticInput.post { diagnosticInput.setSelection(diagnosticInput.text.length) }
     }
 
+    private fun diagnosticLogsEnabled(): Boolean =
+        preferences.getBoolean(KEY_DIAGNOSTIC_LOGS, false)
+
+    private fun addSectionDivider(parent: LinearLayout, double: Boolean = false, topSpaceDp: Int = 0) {
+        val density = resources.displayMetrics.density
+        if (topSpaceDp > 0) parent.addView(View(this), LinearLayout.LayoutParams(1, (topSpaceDp * density).toInt()))
+        repeat(if (double) 2 else 1) {
+            parent.addView(View(this).apply { setBackgroundColor(Color.rgb(67, 78, 94)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()).apply {
+                    topMargin = if (double && it == 1) (3 * density).toInt() else 0
+                })
+        }
+    }
+
     private fun showSettingsDialog() {
-        val input = EditText(this).apply {
-            setText(preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL))
-            hint = "https://ya.ru/"
+        val density = resources.displayMetrics.density
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+        }
+        val splitRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        splitRow.addView(TextView(this).apply {
+            text = "Раздельный VPN"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        splitToggle = Switch(this).apply {
+            isChecked = currentSplitMode() != SPLIT_OFF
+            contentDescription = "Включить раздельный VPN"
+            setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+        }
+        splitRow.addView(splitToggle)
+        splitRow.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Настройки раздельного VPN"
+            setPadding(8, 8, 8, 8)
+            setOnClickListener { showSplitTunnelingDialog() }
+        }, LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()))
+        content.addView(splitRow, matchWrap())
+
+        // Visually separate global settings from user-facing connection settings.
+        content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
+        addSectionDivider(content, double = true, topSpaceDp = 14)
+        content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
+            setOnClickListener { showAdvancedSettingsDialog() }
+        }, buttonParams())
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Настройки")
+            .setView(content)
+            .setPositiveButton("ЗАКРЫТЬ", null)
+            .show()
+    }
+
+    private fun showAdvancedSettingsDialog() {
+        val density = resources.displayMetrics.density
+        fun styledInput(value: String, hintText: String, inputTypeValue: Int) = EditText(this).apply {
+            setText(value)
+            hint = hintText
             setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            inputType = inputTypeValue
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(105, 118, 137))
-            setPadding(18, 12, 18, 12)
-            setSelection(text.length)
+            textSize = 14f
+            setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(25, 31, 42))
+                setStroke((1 * density).toInt(), Color.rgb(74, 88, 108))
+                cornerRadius = 8 * density
+            }
+        }
+        val urlInput = styledInput(
+            preferences.getString(KEY_CONNECTIVITY_URL, DEFAULT_CONNECTIVITY_URL) ?: DEFAULT_CONNECTIVITY_URL,
+            "https://ya.ru/",
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val dnsInput = styledInput(
+            preferences.getString(KEY_DNS_OVERRIDE, "") ?: "",
+            "1.1.1.1",
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val logsSwitch = Switch(this).apply {
+            text = "Диагностические логи"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            isChecked = diagnosticLogsEnabled()
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 0)
             addView(TextView(this@MainActivity).apply {
-                text = "Адрес используется для предварительной проверки доступности сервера через выбранный Xray outbound. Укажи HTTPS-адрес, который доступен из твоей сети."
+                text = "Адрес проверки соединения"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, 6)
+            }, matchWrap())
+            addView(TextView(this@MainActivity).apply {
+                text = "Используется для предварительной проверки доступности сервера через выбранный Xray outbound."
                 textSize = 12f
                 setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 12)
+                setPadding(0, 0, 0, 10)
             }, matchWrap())
-            addView(input, matchWrap())
+            addView(urlInput, matchWrap())
+            addSectionDivider(this, topSpaceDp = 14)
+            addSectionDivider(this, topSpaceDp = 10)
+            addView(TextView(this@MainActivity).apply {
+                text = "Переопределить ДНС по умолчанию"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, 6)
+            }, matchWrap())
+            addView(TextView(this@MainActivity).apply {
+                text = "Оставь поле пустым, чтобы использовать 1.1.1.1."
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, 10)
+            }, matchWrap())
+            addView(dnsInput, matchWrap())
+            addSectionDivider(this, topSpaceDp = 14)
+            addView(logsSwitch, matchWrap())
+            addSectionDivider(this, topSpaceDp = 8)
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Настройки")
+            .setTitle("Глобальные настройки")
             .setView(content)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
-            .setNeutralButton("ПО УМОЛЧАНИЮ", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val value = input.text.toString().trim()
-                val uri = runCatching { java.net.URI(value) }.getOrNull()
-                if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() ||
-                    !uri.userInfo.isNullOrBlank()
-                ) {
-                    input.error = "Нужен корректный HTTPS-адрес"
+                val url = urlInput.text.toString().trim()
+                val uri = runCatching { java.net.URI(url) }.getOrNull()
+                if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() || !uri.userInfo.isNullOrBlank()) {
+                    urlInput.error = "Нужен корректный HTTPS-адрес"
                     return@setOnClickListener
                 }
-                preferences.edit().putString(KEY_CONNECTIVITY_URL, value).apply()
-                Toast.makeText(this, "Адрес проверки сохранён", Toast.LENGTH_SHORT).show()
+                val dns = dnsInput.text.toString().trim()
+                if (dns.isNotEmpty()) {
+                    val validIp = if (dns.contains(":")) {
+                        runCatching {
+                            java.net.InetAddress.getByName(dns) is java.net.Inet6Address
+                        }.getOrDefault(false)
+                    } else {
+                        val octets = dns.split(".")
+                        octets.size == 4 && octets.all { part ->
+                            part.isNotEmpty() && part.all(Char::isDigit) &&
+                                part.toIntOrNull()?.let { it in 0..255 } == true
+                        }
+                    }
+                    if (!validIp) {
+                        dnsInput.error = "Укажи корректный IPv4- или IPv6-адрес"
+                        return@setOnClickListener
+                    }
+                }
+                val oldLogsEnabled = diagnosticLogsEnabled()
+                preferences.edit()
+                    .putString(KEY_CONNECTIVITY_URL, url)
+                    .putString(KEY_DNS_OVERRIDE, dns)
+                    .putBoolean(KEY_DIAGNOSTIC_LOGS, logsSwitch.isChecked)
+                    .apply()
+                if (oldLogsEnabled != logsSwitch.isChecked) {
+                    if (logsSwitch.isChecked) DiagnosticLog.clear(this)
+                    else DiagnosticLog.clear(this)
+                    recreate()
+                }
+                Toast.makeText(this, "Глобальные настройки сохранены", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
-            }
-            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                input.setText(DEFAULT_CONNECTIVITY_URL)
             }
         }
         dialog.show()
+    }
+
+    private fun currentSplitMode(): String =
+        preferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+
+    private fun setSplitEnabled(enabled: Boolean) {
+        val editor = preferences.edit()
+        if (enabled) {
+            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED)
+                ?.takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
+                ?: SPLIT_BYPASS_SELECTED
+            editor.putString(KEY_SPLIT_MODE, lastMode)
+                .putString(KEY_SPLIT_LAST_MODE, lastMode)
+        } else {
+            val current = currentSplitMode()
+            if (current == SPLIT_BYPASS_SELECTED || current == SPLIT_VPN_SELECTED) {
+                editor.putString(KEY_SPLIT_LAST_MODE, current)
+            }
+            editor.putString(KEY_SPLIT_MODE, SPLIT_OFF)
+        }
+        editor.apply()
+        if (vpnState == JuniVpnService.STATE_CONNECTED) {
+            Toast.makeText(
+                this,
+                "Настройка сохранена. Переподключи VPN, чтобы применить изменения.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun showSplitTunnelingDialog() {
+        val values = arrayOf(SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
+        val labels = arrayOf(
+            "Все через VPN, кроме выбранных",
+            "Только выбранные приложения через VPN"
+        )
+        val activeMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
+        val density = resources.displayMetrics.density
+        val options = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), (8 * density).toInt())
+        }
+        values.indices.forEach { index ->
+            options.addView(android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = labels[index]
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
+                isChecked = values[index] == activeMode
+                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+                tag = values[index]
+            }, android.widget.RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        options.setOnCheckedChangeListener { group, checkedId ->
+            val selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String
+                ?: return@setOnCheckedChangeListener
+            preferences.edit()
+                .putString(KEY_SPLIT_MODE, selected)
+                .putString(KEY_SPLIT_LAST_MODE, selected)
+                .apply()
+            splitToggle?.let { toggle ->
+                toggle.setOnCheckedChangeListener(null)
+                toggle.isChecked = true
+                toggle.setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+            }
+            if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
+            }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = "Выбери метод маршрутизации:"
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
+            }, matchWrap())
+            addView(options, matchWrap())
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Раздельный VPN")
+            .setView(content)
+            .setNeutralButton("ПРИЛОЖЕНИЯ", null)
+            .setNegativeButton("ЗАКРЫТЬ", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                showApplicationPicker()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showApplicationPicker() {
+        if (applicationPickerOpening) return
+        applicationPickerOpening = true
+
+        val density = resources.displayMetrics.density
+        val contentContainer = android.widget.FrameLayout(this)
+        val loading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding((24 * density).toInt(), (28 * density).toInt(), (24 * density).toInt(), (28 * density).toInt())
+            addView(android.widget.ProgressBar(this@MainActivity), LinearLayout.LayoutParams(
+                (40 * density).toInt(), (40 * density).toInt()
+            ))
+            addView(TextView(this@MainActivity).apply {
+                text = "Загружаем приложения…"
+                textSize = 13f
+                setTextColor(Color.rgb(160, 174, 195))
+                gravity = Gravity.CENTER
+                setPadding(0, (16 * density).toInt(), 0, 0)
+            }, matchWrap())
+        }
+        contentContainer.addView(loading, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, (180 * density).toInt()
+        ))
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Выбор приложений")
+            .setView(contentContainer)
+            .setPositiveButton("ГОТОВО", null)
+            .setNegativeButton("ОТМЕНА", null)
+            .create()
+        dialog.setOnDismissListener { applicationPickerOpening = false }
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
+        }
+        dialog.show()
+
+        Thread({
+            val installed = runCatching {
+                val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(launchIntent, 0)
+                    .mapNotNull { resolve ->
+                        val info = resolve.activityInfo?.applicationInfo ?: return@mapNotNull null
+                        if (info.packageName == packageName ||
+                            (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                        ) return@mapNotNull null
+                        val label = runCatching { resolve.loadLabel(packageManager)?.toString() }
+                            .getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName
+                        val icon = runCatching { resolve.loadIcon(packageManager) }.getOrNull()
+                        Triple(info.packageName, label, icon)
+                    }
+                    .distinctBy { it.first }
+                    .sortedBy { it.second.lowercase(java.util.Locale.getDefault()) }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !dialog.isShowing) {
+                    if (dialog.isShowing) dialog.dismiss()
+                    return@runOnUiThread
+                }
+                val apps = installed.getOrElse {
+                    dialog.dismiss()
+                    Toast.makeText(this, "Не удалось загрузить список приложений", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                if (apps.isEmpty()) {
+                    dialog.dismiss()
+                    Toast.makeText(this, "Не удалось найти пользовательские приложения", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())
+                    ?.toMutableSet() ?: mutableSetOf()
+                val list = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((20 * density).toInt(), (4 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
+                }
+                apps.forEachIndexed { index, (packageId, label, icon) ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
+                    }
+                    row.addView(android.widget.ImageView(this).apply {
+                        if (icon != null) setImageDrawable(icon)
+                        else setImageResource(android.R.drawable.sym_def_app_icon)
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    }, LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt()))
+                    val labels = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding((12 * density).toInt(), 0, (4 * density).toInt(), 0)
+                    }
+                    labels.addView(TextView(this).apply {
+                        text = label
+                        textSize = 13f
+                        setTextColor(Color.WHITE)
+                    }, matchWrap())
+                    labels.addView(TextView(this).apply {
+                        text = packageId
+                        textSize = 9f
+                        setTextColor(Color.rgb(133, 147, 168))
+                    }, matchWrap())
+                    row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(CheckBox(this).apply {
+                        isChecked = selectedPackages.contains(packageId)
+                        setOnCheckedChangeListener { _, checked ->
+                            if (checked) selectedPackages.add(packageId) else selectedPackages.remove(packageId)
+                            preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
+                        }
+                    })
+                    list.addView(row, matchWrap())
+                    if (index < apps.lastIndex) {
+                        list.addView(View(this).apply {
+                            setBackgroundColor(Color.rgb(67, 78, 94))
+                        }, LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
+                        ).apply {
+                            leftMargin = (48 * density).toInt()
+                            rightMargin = (8 * density).toInt()
+                        })
+                    }
+                }
+                val scroll = ScrollView(this).apply {
+                    isFillViewport = true
+                    addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                contentContainer.removeAllViews()
+                val maxHeight = (resources.displayMetrics.heightPixels * 0.65f).toInt()
+                contentContainer.addView(scroll, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, maxHeight
+                ))
+                contentContainer.requestLayout()
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                        Toast.makeText(this, "Список сохранён. Переподключи VPN, чтобы применить изменения.", Toast.LENGTH_LONG).show()
+                    }
+                    dialog.dismiss()
+                }
+            }
+        }, "AppPickerLoader").start()
     }
 
     private fun makeField(hintText: String, password: Boolean = false): EditText =
@@ -514,7 +882,9 @@ class MainActivity : Activity() {
         applyVpnState(restoredState, if (restoredState == JuniVpnService.STATE_DISCONNECTED && savedState != restoredState) {
             "Состояние подключения устарело"
         } else savedMessage)
-        val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply { addAction(DiagnosticLog.ACTION_UPDATED) }
+        val filter = IntentFilter(JuniVpnService.ACTION_STATUS).apply {
+            if (diagnosticLogsEnabled()) addAction(DiagnosticLog.ACTION_UPDATED)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(vpnStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -529,7 +899,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) DiagnosticLog.clear(this)
+        if (isFinishing && diagnosticLogsEnabled()) DiagnosticLog.clear(this)
         super.onDestroy()
     }
 
@@ -788,6 +1158,14 @@ class MainActivity : Activity() {
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
+        private const val KEY_DNS_OVERRIDE = "dns_override"
+        private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
+        private const val KEY_SPLIT_MODE = "split_tunnel_mode"
+        private const val KEY_SPLIT_LAST_MODE = "split_tunnel_last_mode"
+        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
+        private const val SPLIT_OFF = "off"
+        private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
+        private const val SPLIT_VPN_SELECTED = "vpn_selected"
         private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
         private const val TAB_VLESS = "vless"
         private const val TAB_IKEV2 = "ikev2"
