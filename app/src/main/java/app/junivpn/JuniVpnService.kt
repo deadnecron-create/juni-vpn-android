@@ -25,6 +25,22 @@ class JuniVpnService : VpnService() {
     @Volatile private var lastTx = 0L
     @Volatile private var lastTrafficAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val connectivityManager by lazy { getSystemService(android.net.ConnectivityManager::class.java) }
+    @Volatile private var networkCallbackRegistered = false
+    private val networkDiagnosticsCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) { logNetworkDetails("available", network) }
+        override fun onLost(network: android.net.Network) {
+            DiagnosticLog.append(this@JuniVpnService, "ANDROID_NETWORK", "event=lost; network=$network")
+        }
+        override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+            logNetworkDetails("capabilities_changed", network, capabilities)
+        }
+        override fun onLinkPropertiesChanged(network: android.net.Network, linkProperties: android.net.LinkProperties) {
+            DiagnosticLog.append(this@JuniVpnService, "ANDROID_NETWORK",
+                "event=link_properties_changed; network=$network; interface=${linkProperties.interfaceName}; dnsServers=${linkProperties.dnsServers.joinToString(",")}; " +
+                "privateDnsActive=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) linkProperties.isPrivateDnsActive else "unsupported"}")
+        }
+    }
     private val trafficUpdater = object : Runnable {
         override fun run() {
             if (engine == null || tun == null || cancelRequested) return
@@ -96,6 +112,7 @@ class JuniVpnService : VpnService() {
                 }
 
                 DiagnosticLog.append(this, "TUN", "Проверка пройдена; подготовка Android TUN")
+                registerNetworkDiagnostics()
                 logActiveNetworkSnapshot("before_tun")
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
@@ -279,6 +296,37 @@ class JuniVpnService : VpnService() {
     }
 
 
+    private fun registerNetworkDiagnostics() {
+        if (networkCallbackRegistered) return
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkDiagnosticsCallback)
+            networkCallbackRegistered = true
+            DiagnosticLog.append(this, "ANDROID_NETWORK", "NetworkCallback зарегистрирован: наблюдение смены default network, capabilities и link properties")
+        } catch (error: Throwable) {
+            DiagnosticLog.append(this, "ANDROID_NETWORK", "Не удалось зарегистрировать NetworkCallback: ${error.javaClass.simpleName}", error)
+        }
+    }
+
+    private fun unregisterNetworkDiagnostics() {
+        if (!networkCallbackRegistered) return
+        runCatching { connectivityManager.unregisterNetworkCallback(networkDiagnosticsCallback) }
+            .onFailure { DiagnosticLog.append(this, "ANDROID_NETWORK", "Ошибка снятия NetworkCallback", it) }
+        networkCallbackRegistered = false
+    }
+
+    private fun logNetworkDetails(stage: String, network: android.net.Network, supplied: android.net.NetworkCapabilities? = null) {
+        runCatching {
+            val caps = supplied ?: connectivityManager.getNetworkCapabilities(network)
+            val props = connectivityManager.getLinkProperties(network)
+            val transports = listOf(android.net.NetworkCapabilities.TRANSPORT_WIFI to "WIFI", android.net.NetworkCapabilities.TRANSPORT_CELLULAR to "CELLULAR", android.net.NetworkCapabilities.TRANSPORT_ETHERNET to "ETHERNET", android.net.NetworkCapabilities.TRANSPORT_VPN to "VPN", android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH to "BLUETOOTH")
+                .filter { (kind, _) -> caps?.hasTransport(kind) == true }.joinToString(",") { it.second }
+            DiagnosticLog.append(this, "ANDROID_NETWORK",
+                "event=$stage; network=$network; interface=${props?.interfaceName}; transports=$transports; " +
+                "validated=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)}; internet=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)}; " +
+                "notMetered=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}; dnsServers=${props?.dnsServers?.joinToString(",")}; " +
+                "privateDnsActive=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) props?.isPrivateDnsActive else "unsupported"}")
+        }.onFailure { DiagnosticLog.append(this, "ANDROID_NETWORK", "Не удалось записать network event=$stage: ${it.javaClass.simpleName}", it) }
+    }
     private fun logActiveNetworkSnapshot(stage: String) {
         runCatching {
             val manager = getSystemService(android.net.ConnectivityManager::class.java)
@@ -413,6 +461,7 @@ class JuniVpnService : VpnService() {
 
     override fun onDestroy() {
         cancelRequested = true
+        unregisterNetworkDiagnostics()
         cleanupTunnel()
         super.onDestroy()
     }
