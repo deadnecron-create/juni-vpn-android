@@ -482,9 +482,13 @@ class MainActivity : Activity() {
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Выбор приложений")
             .setView(loading)
+            .setPositiveButton("ГОТОВО", null)
             .setNegativeButton("ОТМЕНА", null)
             .create()
         dialog.setOnDismissListener { applicationPickerOpening = false }
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
+        }
         dialog.show()
 
         Thread {
@@ -566,12 +570,13 @@ class MainActivity : Activity() {
                     addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 dialog.setView(scroll)
-                dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "ГОТОВО") { _, _ ->
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     if (vpnState == JuniVpnService.STATE_CONNECTED) {
                         Toast.makeText(this, "Список сохранён. Переподключи VPN, чтобы применить изменения.", Toast.LENGTH_LONG).show()
                     }
+                    dialog.dismiss()
                 }
-                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.visibility = View.VISIBLE
             }
         }.start()
     }
