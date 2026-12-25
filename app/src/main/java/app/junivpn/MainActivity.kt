@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var diagnosticInput: EditText
     private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
     private var splitToggle: Switch? = null
+    private var applicationPickerOpening = false
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -362,8 +363,21 @@ class MainActivity : Activity() {
                 contentDescription = "Включить раздельный VPN"
                 setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
             }
-            splitRow.addView(splitToggle)
-            splitRow.setOnClickListener { showSplitTunnelingDialog() }
+            splitRow.addView(splitToggle, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() })
+            splitRow.addView(ImageButton(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_settings)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(Color.TRANSPARENT)
+                contentDescription = "Настройки раздельного VPN"
+                setPadding(8, 8, 8, 8)
+                setOnClickListener { showSplitTunnelingDialog() }
+            }, LinearLayout.LayoutParams(
+                (40 * resources.displayMetrics.density).toInt(),
+                (40 * resources.displayMetrics.density).toInt()
+            ))
             addView(splitRow, matchWrap())
         }
         val dialog = android.app.AlertDialog.Builder(this)
@@ -409,112 +423,157 @@ class MainActivity : Activity() {
 
     private fun showSplitTunnelingDialog() {
         val modes = arrayOf(
-            "Выкл.",
-            "Все через VPN, за исключением",
-            "Все без VPN, за исключением"
+            "Все через VPN, за исключением выбранных",
+            "Только выбранные приложения через VPN"
         )
-        val values = arrayOf(SPLIT_OFF, SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
-        val selected = values.indexOf(currentSplitMode()).coerceAtLeast(0)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 0)
-            addView(TextView(this@MainActivity).apply {
-                text = "Выбери, какие приложения должны использовать VPN. Список выбранных приложений сохраняется при смене режима."
-                textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 12)
-            }, matchWrap())
-            addView(makeButton("ВЫБОР ПРИЛОЖЕНИЙ").apply {
-                setOnClickListener { showApplicationPicker() }
-            }, buttonParams())
+        val values = arrayOf(SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
+        val activeMode = currentSplitMode().let {
+            if (it == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
         }
-        android.app.AlertDialog.Builder(this)
+        val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Раздельный VPN")
-            .setSingleChoiceItems(modes, selected) { dialog, which ->
+            .setMessage("Выбери метод маршрутизации. Список исключений настраивается отдельно.")
+            .setSingleChoiceItems(modes, values.indexOf(activeMode)) { _, which ->
                 val mode = values[which]
-                val editor = preferences.edit().putString(KEY_SPLIT_MODE, mode)
-                if (mode != SPLIT_OFF) editor.putString(KEY_SPLIT_LAST_MODE, mode)
-                editor.apply()
+                preferences.edit()
+                    .putString(KEY_SPLIT_MODE, mode)
+                    .putString(KEY_SPLIT_LAST_MODE, mode)
+                    .apply()
                 splitToggle?.let { toggle ->
                     toggle.setOnCheckedChangeListener(null)
-                    toggle.isChecked = mode != SPLIT_OFF
+                    toggle.isChecked = true
                     toggle.setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
                 }
                 if (vpnState == JuniVpnService.STATE_CONNECTED) {
-                    Toast.makeText(this, "Режим сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
                 }
-                dialog.dismiss()
             }
-            .setView(content)
+            .setNeutralButton("ПРИЛОЖЕНИЯ", null)
             .setNegativeButton("ЗАКРЫТЬ", null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                showApplicationPicker()
+            }
+        }
+        dialog.show()
     }
 
     private fun showApplicationPicker() {
-        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val installed = packageManager.queryIntentActivities(launchIntent, 0)
-            .mapNotNull { resolve ->
-                val info = resolve.activityInfo?.applicationInfo ?: return@mapNotNull null
-                if (info.packageName == packageName || (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return@mapNotNull null
-                val label = resolve.loadLabel(packageManager)?.toString()?.takeIf { it.isNotBlank() } ?: info.packageName
-                Triple(info.packageName, label, resolve.loadIcon(packageManager))
-            }
-            .distinctBy { it.first }
-            .sortedBy { it.second.lowercase(java.util.Locale.getDefault()) }
+        if (applicationPickerOpening) return
+        applicationPickerOpening = true
 
-        if (installed.isEmpty()) {
-            Toast.makeText(this, "Не удалось найти пользовательские приложения", Toast.LENGTH_LONG).show()
-            return
-        }
-        val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())?.toMutableSet() ?: mutableSetOf()
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 4, 20, 4) }
-        installed.forEach { (packageId, label, icon) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 6, 0, 6)
-            }
-            row.addView(android.widget.ImageView(this).apply {
-                setImageDrawable(icon)
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            }, LinearLayout.LayoutParams(
-                (36 * resources.displayMetrics.density).toInt(),
-                (36 * resources.displayMetrics.density).toInt()
+        val density = resources.displayMetrics.density
+        val loading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding((24 * density).toInt(), (28 * density).toInt(), (24 * density).toInt(), (28 * density).toInt())
+            addView(android.widget.ProgressBar(this@MainActivity), LinearLayout.LayoutParams(
+                (40 * density).toInt(), (40 * density).toInt()
             ))
-            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 0, 4, 0) }
-            labels.addView(TextView(this).apply {
-                text = label
+            addView(TextView(this@MainActivity).apply {
+                text = "Загружаем приложения…"
                 textSize = 13f
-                setTextColor(Color.WHITE)
+                setTextColor(Color.rgb(160, 174, 195))
+                gravity = Gravity.CENTER
+                setPadding(0, (16 * density).toInt(), 0, 0)
             }, matchWrap())
-            labels.addView(TextView(this).apply {
-                text = packageId
-                textSize = 9f
-                setTextColor(Color.rgb(133, 147, 168))
-            }, matchWrap())
-            row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(CheckBox(this).apply {
-                isChecked = selectedPackages.contains(packageId)
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) selectedPackages.add(packageId) else selectedPackages.remove(packageId)
-                    preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
-                }
-            })
-            list.addView(row, matchWrap())
         }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        android.app.AlertDialog.Builder(this)
+        val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Выбор приложений")
-            .setView(scroll)
-            .setPositiveButton("ГОТОВО") { _, _ ->
-                if (vpnState == JuniVpnService.STATE_CONNECTED) {
-                    Toast.makeText(this, "Список сохранён. Переподключи VPN, чтобы применить изменения.", Toast.LENGTH_LONG).show()
-                }
+            .setView(loading)
+            .setNegativeButton("ОТМЕНА", null)
+            .create()
+        dialog.setOnDismissListener { applicationPickerOpening = false }
+        dialog.show()
+
+        Thread {
+            val installed = runCatching {
+                val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(launchIntent, 0)
+                    .mapNotNull { resolve ->
+                        val info = resolve.activityInfo?.applicationInfo ?: return@mapNotNull null
+                        if (info.packageName == packageName ||
+                            (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                        ) return@mapNotNull null
+                        val label = resolve.loadLabel(packageManager)?.toString()
+                            ?.takeIf { it.isNotBlank() } ?: info.packageName
+                        Triple(info.packageName, label, resolve.loadIcon(packageManager))
+                    }
+                    .distinctBy { it.first }
+                    .sortedBy { it.second.lowercase(java.util.Locale.getDefault()) }
             }
-            .show()
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !dialog.isShowing) {
+                    dialog.dismiss()
+                    return@runOnUiThread
+                }
+                val apps = installed.getOrElse {
+                    dialog.dismiss()
+                    Toast.makeText(this, "Не удалось загрузить список приложений", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                if (apps.isEmpty()) {
+                    dialog.dismiss()
+                    Toast.makeText(this, "Не удалось найти пользовательские приложения", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+
+                val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())
+                    ?.toMutableSet() ?: mutableSetOf()
+                val list = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((20 * density).toInt(), (4 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
+                }
+                apps.forEach { (packageId, label, icon) ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
+                    }
+                    row.addView(android.widget.ImageView(this).apply {
+                        setImageDrawable(icon)
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    }, LinearLayout.LayoutParams(
+                        (36 * density).toInt(), (36 * density).toInt()
+                    ))
+                    val labels = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding((12 * density).toInt(), 0, (4 * density).toInt(), 0)
+                    }
+                    labels.addView(TextView(this).apply {
+                        text = label
+                        textSize = 13f
+                        setTextColor(Color.WHITE)
+                    }, matchWrap())
+                    labels.addView(TextView(this).apply {
+                        text = packageId
+                        textSize = 9f
+                        setTextColor(Color.rgb(133, 147, 168))
+                    }, matchWrap())
+                    row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(CheckBox(this).apply {
+                        isChecked = selectedPackages.contains(packageId)
+                        setOnCheckedChangeListener { _, checked ->
+                            if (checked) selectedPackages.add(packageId) else selectedPackages.remove(packageId)
+                            preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
+                        }
+                    })
+                    list.addView(row, matchWrap())
+                }
+                val scroll = ScrollView(this).apply {
+                    isFillViewport = true
+                    addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                dialog.setView(scroll)
+                dialog.setButton(android.app.AlertDialog.BUTTON_POSITIVE, "ГОТОВО") { _, _ ->
+                    if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                        Toast.makeText(this, "Список сохранён. Переподключи VPN, чтобы применить изменения.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.visibility = View.VISIBLE
+            }
+        }.start()
     }
 
     private fun makeField(hintText: String, password: Boolean = false): EditText =
