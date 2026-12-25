@@ -22,6 +22,7 @@ import android.widget.TextView
 import android.widget.ScrollView
 import android.widget.Toast
 import android.widget.Switch
+import app.junivpn.core.ProfileCodec
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
@@ -157,27 +158,11 @@ class MainActivity : Activity() {
     }
 
     private fun decodeProfilePayload(raw: String): Pair<String?, String> {
-        val value = raw.trim()
-        val decoded = if (value.startsWith("{")) value else {
-            val compact = value.filterNot { it.isWhitespace() }
-            runCatching { android.util.Base64.decode(compact, android.util.Base64.DEFAULT) }
-                .recoverCatching { android.util.Base64.decode(compact, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP) }
-                .getOrThrow().toString(Charsets.UTF_8).trim()
-        }
-        val root = org.json.JSONObject(decoded)
-        if (root.optBoolean("juniProfile", false)) {
-            val config = root.opt("config")
-            val configJson = when (config) {
-                is org.json.JSONObject -> config.toString()
-                is String -> config
-                else -> throw IllegalArgumentException("В экспортированном профиле отсутствует конфигурация")
-            }
-            return root.optString("profileName").takeIf { it.isNotBlank() } to configJson
-        }
-        return null to decoded
+        val decoded = ProfileCodec().decode(raw)
+        return decoded.name to decoded.configJson
     }
 
-    private fun decodeConfigInput(raw: String): String = decodeProfilePayload(raw).second
+    private fun decodeConfigInput(raw: String): String = ProfileCodec().decode(raw).configJson
 
     private fun createEditorFrame(input: EditText): View {
         val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.rgb(25, 31, 42)) }
@@ -297,6 +282,9 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Лог скопирован", Toast.LENGTH_SHORT).show()
             }
         }, buttonParams())
+        logContent.addView(makeButton("СОХРАНИТЬ ЛОГ В ФАЙЛ").apply {
+            setOnClickListener { createDiagnosticLogDocument() }
+        }, buttonParams())
 
         panel.addView(logContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -330,6 +318,17 @@ class MainActivity : Activity() {
         diagnosticInput.post { diagnosticInput.setSelection(diagnosticInput.text.length) }
     }
 
+    private fun createDiagnosticLogDocument() {
+        val timestamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, "juni-vpn-diagnostic-$timestamp.txt")
+        }
+        startActivityForResult(intent, diagnosticSaveRequest)
+    }
+
     private fun diagnosticLogsEnabled(): Boolean =
         preferences.getBoolean(KEY_DIAGNOSTIC_LOGS, false)
 
@@ -345,43 +344,18 @@ class MainActivity : Activity() {
     }
 
     private fun showSettingsDialog() {
-        val density = resources.displayMetrics.density
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
+            addView(TextView(this@MainActivity).apply {
+                text = "Настройки подключения, диагностики и DNS"
+                textSize = 13f
+                setTextColor(Color.rgb(160, 174, 195))
+            }, matchWrap())
+            addView(makeButton("ОТКРЫТЬ НАСТРОЙКИ").apply {
+                setOnClickListener { showAdvancedSettingsDialog() }
+            }, buttonParams())
         }
-        val splitRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        splitRow.addView(TextView(this).apply {
-            text = "Раздельный VPN"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        splitToggle = Switch(this).apply {
-            isChecked = currentSplitMode() != SPLIT_OFF
-            contentDescription = "Включить раздельный VPN"
-            setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
-        }
-        splitRow.addView(splitToggle)
-        splitRow.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_settings)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Настройки раздельного VPN"
-            setPadding(8, 8, 8, 8)
-            setOnClickListener { showSplitTunnelingDialog() }
-        }, LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()))
-        content.addView(splitRow, matchWrap())
-
-        // Visually separate global settings from user-facing connection settings.
-        content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
-        addSectionDivider(content, double = true, topSpaceDp = 14)
-        content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
-            setOnClickListener { showAdvancedSettingsDialog() }
-        }, buttonParams())
-
         android.app.AlertDialog.Builder(this)
             .setTitle("Настройки")
             .setView(content)
@@ -817,6 +791,16 @@ class MainActivity : Activity() {
             pendingProfileJson = null
             if (resultCode == RESULT_OK && raw != null) startVpnService(raw)
             else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
+        } else if (requestCode == diagnosticSaveRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            runCatching {
+                contentResolver.openOutputStream(uri, "w")?.use { it.write(DiagnosticLog.read(this).toByteArray(Charsets.UTF_8)) }
+                    ?: error("Не удалось открыть файл для записи")
+            }.onSuccess {
+                Toast.makeText(this, "Диагностический лог сохранён", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                Toast.makeText(this, "Ошибка сохранения: ${error.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -992,15 +976,7 @@ class MainActivity : Activity() {
     }
 
     private fun exportProfileBase64(profile: VlessProfile) {
-        val payload = org.json.JSONObject().apply {
-            put("juniProfile", true)
-            put("profileName", profile.name)
-            put("config", org.json.JSONObject(profile.json))
-        }.toString()
-        val encoded = android.util.Base64.encodeToString(
-            payload.toByteArray(Charsets.UTF_8),
-            android.util.Base64.NO_WRAP
-        )
+        val encoded = ProfileCodec().encodeBase64(profile.name, profile.json)
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
@@ -1154,6 +1130,7 @@ class MainActivity : Activity() {
     ).apply { topMargin = 8 }
 
     companion object {
+        private const val diagnosticSaveRequest = 4109
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
