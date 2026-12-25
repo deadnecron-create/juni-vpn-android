@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var diagnosticInput: EditText
     private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
+    private var splitToggle: Switch? = null
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -356,11 +357,12 @@ class MainActivity : Activity() {
                 textSize = 14f
                 setTextColor(Color.WHITE)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            splitRow.addView(Switch(this@MainActivity).apply {
+            splitToggle = Switch(this@MainActivity).apply {
                 isChecked = currentSplitMode() != SPLIT_OFF
                 contentDescription = "Включить раздельный VPN"
                 setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
-            })
+            }
+            splitRow.addView(splitToggle)
             splitRow.setOnClickListener { showSplitTunnelingDialog() }
             addView(splitRow, matchWrap())
         }
@@ -433,6 +435,11 @@ class MainActivity : Activity() {
                 val editor = preferences.edit().putString(KEY_SPLIT_MODE, mode)
                 if (mode != SPLIT_OFF) editor.putString(KEY_SPLIT_LAST_MODE, mode)
                 editor.apply()
+                splitToggle?.let { toggle ->
+                    toggle.setOnCheckedChangeListener(null)
+                    toggle.isChecked = mode != SPLIT_OFF
+                    toggle.setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+                }
                 if (vpnState == JuniVpnService.STATE_CONNECTED) {
                     Toast.makeText(this, "Режим сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
                 }
