@@ -38,10 +38,14 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                 "protectFd" -> {
                     val fd = (args?.getOrNull(0) as? Number)?.toInt()
                         ?: return@newProxyInstance false
+                    val protectStarted = System.nanoTime()
                     val protected = vpnService.protect(fd)
-                    if (!protected) {
-                        DiagnosticLog.append(vpnService, "SOCKET_PROTECT", "VpnService.protect() отказал для fd=$fd")
-                    }
+                    val elapsedMs = (System.nanoTime() - protectStarted) / 1_000_000
+                    DiagnosticLog.append(
+                        vpnService,
+                        "SOCKET_PROTECT",
+                        "VpnService.protect(fd=$fd) result=$protected; elapsed=${elapsedMs}ms"
+                    )
                     protected
                 }
                 "toString" -> "JuniVpnSocketProtector"
@@ -66,15 +70,18 @@ internal class LibXrayClient(private val vpnService: VpnService) {
                     val destinationIp = args?.getOrNull(3)?.toString() ?: "?"
                     val destinationPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
 
-                    // This observes flow admission only; it does not prove delivery.
-                    // DoH over TCP/443 is intentionally not inferred from port alone.
-                    if (destinationPort == 53 || destinationPort == 853) {
-                        DiagnosticLog.append(
-                            vpnService,
-                            "TUN_DNS",
-                            "$network $sourceIp:$sourcePort -> $destinationIp:$destinationPort; flow admitted"
-                        )
+                    // Admission is not proof of delivery or a response. Log every flow.
+                    val protocol = when (destinationPort) {
+                        53 -> "DNS"
+                        853 -> "DoT"
+                        443 -> if (network.equals("udp", true)) "QUIC-or-UDP443" else "TLS-or-HTTPS"
+                        else -> "OTHER"
                     }
+                    DiagnosticLog.append(
+                        vpnService,
+                        "TUN_FLOW",
+                        "class=$protocol; network=$network; $sourceIp:$sourcePort -> $destinationIp:$destinationPort; admitted=true"
+                    )
                     true
                 }
                 "toString" -> "JuniVpnTunFlowAdmission"
