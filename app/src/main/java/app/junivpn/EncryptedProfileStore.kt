@@ -91,9 +91,10 @@ internal fun suggestedProfileName(json: String): String {
     for (i in 0 until outbounds.length()) {
         val outbound = outbounds.optJSONObject(i) ?: continue
         if (outbound.optString("protocol") != "vless") continue
-        val server = outbound.optJSONObject("settings")?.optJSONArray("vnext")
-            ?.optJSONObject(0) ?: continue
-        return server.optString("address").takeIf { it.isNotBlank() } ?: "Новый профиль"
+        val settings = outbound.optJSONObject("settings") ?: continue
+        val legacyServer = settings.optJSONArray("vnext")?.optJSONObject(0)
+        val address = settings.optString("address").ifBlank { legacyServer?.optString("address").orEmpty() }
+        return address.takeIf { it.isNotBlank() } ?: "Новый профиль"
     }
     return "Новый профиль"
 }
