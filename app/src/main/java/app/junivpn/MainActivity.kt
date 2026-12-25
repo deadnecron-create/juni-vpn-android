@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
 import android.widget.Toast
+import android.widget.Switch
 
 class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
@@ -345,6 +346,23 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 12)
             }, matchWrap())
             addView(input, matchWrap())
+            val splitRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (18 * resources.displayMetrics.density).toInt(), 0, 0)
+            }
+            splitRow.addView(TextView(this@MainActivity).apply {
+                text = "Раздельный VPN"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            splitRow.addView(Switch(this@MainActivity).apply {
+                isChecked = currentSplitMode() != SPLIT_OFF
+                contentDescription = "Включить раздельный VPN"
+                setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+            })
+            splitRow.setOnClickListener { showSplitTunnelingDialog() }
+            addView(splitRow, matchWrap())
         }
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Настройки")
