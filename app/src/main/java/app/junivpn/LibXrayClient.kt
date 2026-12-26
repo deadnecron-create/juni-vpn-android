@@ -167,7 +167,7 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
         }
         DiagnosticLog.append(vpnService, "XRAY_CONFIG",
             "TUN fd=$tunFd; outbounds=${summary.joinToString(",")}; routingRules=${rules?.length() ?: 0}; dnsServers=${dnsSummary.joinToString(",")}; " +
-                "sniffingConfigured=${config.toString().contains("\\"sniffing\\"")}")
+                "sniffingConfigured=${config.toString().contains("sniffing")
     }
 
     override fun stop() {
