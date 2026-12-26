@@ -154,7 +154,7 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
     private fun logConfigSummary(config: JSONObject, tunFd: Int) {
         val outbounds = config.optJSONArray("outbounds")
         val summary = (0 until (outbounds?.length() ?: 0)).mapNotNull { i ->
-            outbounds?.optJSONObject(i)?.let { "${it.optString("tag", "<no-tag")}:${it.optString("protocol", "<no-protocol>")}" }
+            outbounds?.optJSONObject(i)?.let { "${it.optString("tag", "<no-tag>")}:${it.optString("protocol", "<no-protocol>")}" }
         }
         val rules = config.optJSONObject("routing")?.optJSONArray("rules")
         val dns = config.optJSONObject("dns")?.optJSONArray("servers")
