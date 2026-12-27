@@ -852,9 +852,7 @@ class MainActivity : Activity() {
                     }
                     fun toggleSelection() {
                         if (!selectedPackages.add(packageId)) selectedPackages.remove(packageId)
-                        preferences.edit()
-                            .putStringSet(SplitTunnelApps.userKeyFor(pickerMode), selectedPackages.toSet())
-                            .apply()
+                        SplitTunnelApps.saveSelection(preferences, pickerMode, selectedPackages.toSet())
                         updateSelectionVisual()
                         selectionCounter.text = "Выбрано: ${selectedPackages.size}"
                         selectedMark.text = if (selectedPackages.contains(packageId)) "✓" else ""
