@@ -91,10 +91,9 @@ class JuniVpnService : VpnService() {
         val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
         val validSelectedPackages = selectedPackages.filter { selectedPackage ->
             if (selectedPackage == packageName) return@filter false
-            val appInfo = runCatching {
+            runCatching {
                 packageManager.getApplicationInfo(selectedPackage, 0)
-            }.getOrNull() ?: return@filter false
-            (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0
+            }.isSuccess
         }
         val ignoredPackages = selectedPackages.size - validSelectedPackages.size
         if (ignoredPackages > 0) {
@@ -102,7 +101,7 @@ class JuniVpnService : VpnService() {
                 .putStringSet(KEY_SPLIT_PACKAGES, validSelectedPackages.toSet())
                 .apply()
             DiagnosticLog.append(this, "SPLIT_POLICY",
-                "Removed $ignoredPackages stale, system or self package entries from selection")
+                "Removed $ignoredPackages stale or self package entries from selection")
         }
         if (splitMode == SPLIT_VPN_SELECTED && validSelectedPackages.isEmpty()) {
             finishWithError("Для режима «Только выбранные приложения через VPN» выбери хотя бы одно установленное приложение.")
