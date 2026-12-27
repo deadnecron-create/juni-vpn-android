@@ -1047,6 +1047,23 @@ class MainActivity : Activity() {
 
     private fun showProfileActions(profile: VlessProfile) {
         val density = resources.displayMetrics.density
+        val isDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
+        val serverAddress = extractServerAddress(profile.json)
+        val protocolLabel = runCatching {
+            val root = org.json.JSONObject(profile.json)
+            val outbounds = root.optJSONArray("outbounds")
+            val outbound = outbounds?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                    .firstOrNull { it.optString("tag") == "proxy" }
+                    ?: (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                        .firstOrNull { it.optString("protocol").equals("vless", true) }
+            }
+            val protocol = outbound?.optString("protocol")?.uppercase()?.takeIf { it.isNotBlank() } ?: "VLESS"
+            val security = outbound?.optJSONObject("streamSettings")?.optString("security")
+                ?.uppercase()?.takeIf { it.isNotBlank() && it != "NONE" }
+            if (security != null) "$protocol · $security" else protocol
+        }.getOrDefault("VLESS · REALITY")
+
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((20 * density).toInt(), (10 * density).toInt(),
@@ -1057,24 +1074,55 @@ class MainActivity : Activity() {
             }
         }
 
-        fun divider(topMarginDp: Int = 0) {
+        fun divider(topMarginDp: Int = 0, bottomMarginDp: Int = 0) {
             content.addView(View(this).apply { setBackgroundColor(Color.rgb(76, 89, 106)) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    (1 * density).toInt()).apply { topMargin = (topMarginDp * density).toInt() })
+                    (1 * density).toInt()).apply {
+                    topMargin = (topMarginDp * density).toInt()
+                    bottomMargin = (bottomMarginDp * density).toInt()
+                })
         }
 
-        divider()
-        content.addView(TextView(this).apply {
-            text = profile.name
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * density).toInt(), (20 * density).toInt(),
+                (16 * density).toInt(), (20 * density).toInt())
+        }
+        val headerTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerTitle.addView(TextView(this).apply {
+            text = "Профиль"
             textSize = 23f
             setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((16 * density).toInt(), (22 * density).toInt(),
-                (16 * density).toInt(), (22 * density).toInt())
-            maxLines = 2
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (isDefault) {
+            headerTitle.addView(android.widget.ImageView(this).apply {
+                setImageResource(android.R.drawable.checkbox_on_background)
+                setColorFilter(Color.rgb(126, 181, 255))
+                contentDescription = "Профиль по умолчанию"
+            }, LinearLayout.LayoutParams((30 * density).toInt(), (30 * density).toInt()))
+        }
+        header.addView(headerTitle, matchWrap())
+        header.addView(TextView(this).apply {
+            text = serverAddress
+            textSize = 27f
+            setTextColor(Color.WHITE)
+            setPadding(0, (18 * density).toInt(), 0, (10 * density).toInt())
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, matchWrap())
-        divider(topMarginDp = 2)
+        header.addView(TextView(this).apply {
+            text = protocolLabel
+            textSize = 16f
+            setTextColor(Color.rgb(157, 169, 185))
+        }, matchWrap())
+        content.addView(header, matchWrap())
+
+        // The agreed header separator is a pair of parallel rules.
+        divider(bottomMarginDp = 3)
+        divider(bottomMarginDp = 10)
 
         fun action(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
             val item = LinearLayout(this).apply {
@@ -1113,7 +1161,7 @@ class MainActivity : Activity() {
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
     }
