@@ -6,7 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ContentValues
 import android.net.VpnService
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Build
 import android.graphics.Color
@@ -1479,11 +1482,53 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
     }
     private fun createProfileBackup(profile: VlessProfile) {
+        val fileName = "JuniVPN-" + profile.name.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".jvpn"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var backupUri: android.net.Uri? = null
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/JuniVPN"
+                    )
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Не удалось создать файл резервной копии")
+                backupUri = uri
+                val backup = ProfileCodec().encodeJuniProfile(profile.name, profile.json)
+                contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(backup)
+                } ?: error("Не удалось открыть файл для записи")
+                val completed = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                contentResolver.update(uri, completed, null, null)
+            }.onSuccess {
+                Toast.makeText(
+                    this,
+                    "Резервная копия сохранена в Загрузки/JuniVPN",
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onFailure { error ->
+                backupUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                Toast.makeText(
+                    this,
+                    "Ошибка создания копии: " + (error.message ?: "ошибка записи"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+
+        // Android 9 and earlier: let the system document picker choose a destination.
         pendingBackupProfile = profile
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
-            putExtra(Intent.EXTRA_TITLE, "JuniVPN-" + profile.name.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".jvpn")
+            putExtra(Intent.EXTRA_TITLE, fileName)
         }
         startActivityForResult(intent, profileBackupRequest)
     }
