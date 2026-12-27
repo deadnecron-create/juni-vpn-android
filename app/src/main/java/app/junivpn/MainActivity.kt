@@ -685,6 +685,27 @@ class MainActivity : Activity() {
 
     private fun showApplicationPicker() {
         if (applicationPickerOpening) return
+        val requestedMode = currentSplitMode().takeIf {
+            it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED
+        } ?: (preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED) ?: SPLIT_BYPASS_SELECTED)
+        val additions = SplitTunnelApps.pendingDefaultAdditions(preferences, requestedMode)
+        if (additions.isNotEmpty()) {
+            val modeTitle = if (requestedMode == SPLIT_BYPASS_SELECTED) "обхода VPN" else "VPN"
+            val prompt = android.app.AlertDialog.Builder(this)
+                .setTitle("Обновление списка приложений")
+                .setMessage("Во встроенный список $modeTitle добавлено новых приложений: ${additions.size}. Дополнить твой список?")
+                .setPositiveButton("ДОПОЛНИТЬ") { _, _ ->
+                    SplitTunnelApps.reviewDefaultAdditions(preferences, requestedMode, accept = true)
+                    showApplicationPicker()
+                }
+                .setNegativeButton("ПРОПУСТИТЬ") { _, _ ->
+                    SplitTunnelApps.reviewDefaultAdditions(preferences, requestedMode, accept = false)
+                    showApplicationPicker()
+                }
+                .create()
+            showStyledDialog(prompt)
+            return
+        }
         applicationPickerOpening = true
 
         val density = resources.displayMetrics.density
@@ -749,8 +770,10 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Не удалось найти пользовательские приложения", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())
-                    ?.toMutableSet() ?: mutableSetOf()
+                val pickerMode = currentSplitMode().takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
+                    ?: preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED)
+                    ?: SPLIT_BYPASS_SELECTED
+                val selectedPackages = SplitTunnelApps.getSelection(preferences, pickerMode).toMutableSet()
                 val pickerContent = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
@@ -782,6 +805,13 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+                val selectionCounter = TextView(this).apply {
+                    textSize = 12f
+                    setTextColor(Color.rgb(160, 174, 195))
+                    setPadding((2 * density).toInt(), (8 * density).toInt(), 0, (2 * density).toInt())
+                    text = "Выбрано: ${selectedPackages.size}"
+                }
+                pickerContent.addView(selectionCounter, matchWrap())
                 pickerContent.addView(search, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
@@ -822,8 +852,11 @@ class MainActivity : Activity() {
                     }
                     fun toggleSelection() {
                         if (!selectedPackages.add(packageId)) selectedPackages.remove(packageId)
-                        preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
+                        preferences.edit()
+                            .putStringSet(SplitTunnelApps.userKeyFor(pickerMode), selectedPackages.toSet())
+                            .apply()
                         updateSelectionVisual()
+                        selectionCounter.text = "Выбрано: ${selectedPackages.size}"
                         selectedMark.text = if (selectedPackages.contains(packageId)) "✓" else ""
                         selectedMark.contentDescription = if (selectedPackages.contains(packageId)) "Выбрано" else "Не выбрано"
                         row.contentDescription = if (selectedPackages.contains(packageId)) "$label, выбрано" else "$label, не выбрано"
@@ -1466,7 +1499,6 @@ class MainActivity : Activity() {
         private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         private const val KEY_SPLIT_MODE = "split_tunnel_mode"
         private const val KEY_SPLIT_LAST_MODE = "split_tunnel_last_mode"
-        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
         private const val SPLIT_OFF = "off"
         private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
         private const val SPLIT_VPN_SELECTED = "vpn_selected"
