@@ -195,31 +195,68 @@ class MainActivity : Activity() {
                 text = "СОХРАНЁННЫЕ ПРОФИЛИ"; textSize = 10f; setTextColor(Color.rgb(133, 147, 168))
             }, matchWrap())
             profileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            profiles.forEach { profile ->
+            profiles.forEachIndexed { index, profile ->
+                val isDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
                 val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    setPadding(8, 2, 4, 2)
-                    setBackgroundColor(if (profile.id == selectedProfileId) Color.rgb(34, 48, 65) else Color.rgb(20, 26, 36))
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 5, 0, 5)
                 }
-                val name = TextView(this).apply {
-                    text = profile.name; textSize = 13f; setTextColor(Color.WHITE); setPadding(8, 8, 8, 8)
-                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                val profileFrame = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((12 * resources.displayMetrics.density).toInt(), 0,
+                        (12 * resources.displayMetrics.density).toInt(), 0)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isDefault) Color.rgb(34, 48, 65) else Color.rgb(20, 26, 36))
+                        cornerRadius = 10 * resources.displayMetrics.density
+                        if (isDefault) setStroke((1.5f * resources.displayMetrics.density).toInt(), Color.rgb(112, 165, 235))
+                    }
+                    isClickable = true
+                    isFocusable = true
                     setOnClickListener { selectProfile(profile.id) }
                     setOnLongClickListener { showProfileActions(profile); true }
                 }
-                row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                val defaultCheck = CheckBox(this).apply {
-                    text = "По умолчанию"; textSize = 10f; setTextColor(Color.rgb(190, 201, 216))
-                    isChecked = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) preferences.edit().putString(KEY_DEFAULT_PROFILE, profile.id).apply()
-                        else if (preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id) preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
-                        renderProfiles()
-                    }
+                val name = TextView(this).apply {
+                    text = profile.name
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0,
+                        (14 * resources.displayMetrics.density).toInt())
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    isClickable = false
+                    isLongClickable = false
                 }
-                row.addView(defaultCheck); row.setOnClickListener { selectProfile(profile.id) }
+                profileFrame.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (isDefault) {
+                    profileFrame.addView(TextView(this).apply {
+                        text = "✓"
+                        textSize = 22f
+                        setTextColor(Color.rgb(126, 181, 255))
+                        gravity = Gravity.CENTER
+                        contentDescription = "Профиль по умолчанию"
+                    }, LinearLayout.LayoutParams((30 * resources.displayMetrics.density).toInt(),
+                        ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                row.addView(profileFrame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(ImageButton(this).apply {
+                    setImageResource(android.R.drawable.ic_menu_more)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER
+                    setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = "Действия с профилем"
+                    setPadding((8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(),
+                        (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
+                    setOnClickListener { showProfileActions(profile) }
+                }, LinearLayout.LayoutParams((48 * resources.displayMetrics.density).toInt(),
+                    (48 * resources.displayMetrics.density).toInt()))
                 row.setOnLongClickListener { showProfileActions(profile); true }
                 profileList.addView(row, matchWrap())
+                if (index < profiles.lastIndex) {
+                    profileList.addView(View(this).apply { setBackgroundColor(Color.rgb(67, 78, 94)) },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            (1 * resources.displayMetrics.density).toInt()))
+                }
             }
             val rowHeight = (56 * resources.displayMetrics.density).toInt()
             val profileScroll = ScrollView(this).apply {
@@ -948,7 +985,9 @@ class MainActivity : Activity() {
 
     private fun selectProfile(id: String) {
         if (profiles.none { it.id == id }) return
-        selectedProfileId = id; renderProfiles()
+        selectedProfileId = id
+        preferences.edit().putString(KEY_DEFAULT_PROFILE, id).apply()
+        renderProfiles()
     }
 
     private fun showAddProfileDialog() {
@@ -1007,17 +1046,76 @@ class MainActivity : Activity() {
     }
 
     private fun showProfileActions(profile: VlessProfile) {
-        android.app.AlertDialog.Builder(this)
-            .setTitle(profile.name)
-            .setItems(arrayOf("Экспорт", "Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
-                when (which) {
-                    0 -> exportProfileBase64(profile)
-                    1 -> renameProfile(profile)
-                    2 -> editProfileConfig(profile)
-                    3 -> deleteProfile(profile)
-                }
+        val density = resources.displayMetrics.density
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (10 * density).toInt(),
+                (20 * density).toInt(), (10 * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(37, 44, 56))
+                cornerRadius = 22 * density
             }
-            .show()
+        }
+
+        fun divider(topMarginDp: Int = 0) {
+            content.addView(View(this).apply { setBackgroundColor(Color.rgb(76, 89, 106)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    (1 * density).toInt()).apply { topMargin = (topMarginDp * density).toInt() })
+        }
+
+        divider()
+        content.addView(TextView(this).apply {
+            text = profile.name
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * density).toInt(), (22 * density).toInt(),
+                (16 * density).toInt(), (22 * density).toInt())
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, matchWrap())
+        divider(topMarginDp = 2)
+
+        fun action(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((18 * density).toInt(), (18 * density).toInt(),
+                    (12 * density).toInt(), (18 * density).toInt())
+                setOnClickListener { onClick() }
+            }
+            item.addView(ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(if (destructive) Color.rgb(226, 126, 126) else Color.rgb(174, 194, 216))
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            }, LinearLayout.LayoutParams((30 * density).toInt(), (30 * density).toInt()))
+            item.addView(TextView(this).apply {
+                text = label
+                textSize = 18f
+                setTextColor(if (destructive) Color.rgb(226, 126, 126) else Color.WHITE)
+                setPadding((18 * density).toInt(), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            content.addView(item, matchWrap())
+        }
+
+        action("Экспорт", android.R.drawable.ic_menu_share) { exportProfileBase64(profile) }
+        divider()
+        action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) }
+        divider()
+        action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
+        divider()
+        action("Удалить", android.R.drawable.ic_menu_delete, destructive = true) { deleteProfile(profile) }
+
+        val dialog = android.app.AlertDialog.Builder(this).setView(content).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun exportProfileBase64(profile: VlessProfile) {
