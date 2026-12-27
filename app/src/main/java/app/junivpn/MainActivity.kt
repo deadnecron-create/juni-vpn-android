@@ -650,8 +650,7 @@ class MainActivity : Activity() {
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Выбор приложений")
             .setView(contentContainer)
-            .setPositiveButton("ГОТОВО", null)
-            .setNegativeButton("ОТМЕНА", null)
+            .setPositiveButton("ЗАКРЫТЬ", null)
             .create()
         dialog.setOnDismissListener { applicationPickerOpening = false }
         dialog.setOnShowListener {
