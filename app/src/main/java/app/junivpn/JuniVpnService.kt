@@ -134,6 +134,27 @@ class JuniVpnService : VpnService() {
                     builder.addAddress("fd77:4a75:6e69::1", 128)
                         .addRoute("::", 0)
                 }
+
+                val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+                val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
+                when (splitMode) {
+                    SPLIT_BYPASS_SELECTED -> {
+                        selectedPackages.forEach { builder.addDisallowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT_POLICY",
+                            "mode=bypass_selected; selectedPackages=${selectedPackages.size}; allOtherApps=VPN")
+                    }
+                    SPLIT_VPN_SELECTED -> {
+                        check(selectedPackages.isNotEmpty()) {
+                            "Для режима «Только выбранные приложения через VPN» выбери хотя бы одно приложение."
+                        }
+                        selectedPackages.forEach { builder.addAllowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT_POLICY",
+                            "mode=vpn_selected; selectedPackages=${selectedPackages.size}; allOtherApps=direct")
+                    }
+                    else -> DiagnosticLog.append(this, "SPLIT_POLICY", "mode=off; allApps=VPN")
+                }
+
                 DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
                 DiagnosticLog.append(this, "IPV6_POLICY",
                     "IPv6 enabled=$ipv6Enabled; IPv4 default route=0.0.0.0/0; IPv6 default route=${if (ipv6Enabled) "::/0" else "not-installed"}")
@@ -467,6 +488,11 @@ class JuniVpnService : VpnService() {
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
         private const val KEY_DNS_OVERRIDE = "dns_override"
         private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
+        private const val KEY_SPLIT_MODE = "split_tunnel_mode"
+        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
+        private const val SPLIT_OFF = "off"
+        private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
+        private const val SPLIT_VPN_SELECTED = "vpn_selected"
         private const val KEY_LAST_STATE = "vpn_last_state"
         private const val KEY_LAST_MESSAGE = "vpn_last_message"
         private const val KEY_LAST_STATE_AT = "vpn_last_state_at"
