@@ -190,6 +190,9 @@ class MainActivity : Activity() {
             vlessPanel.addView(createEditorFrame(configInput), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             vlessPanel.addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(configInput) } }, buttonParams())
             vlessPanel.addView(makeButton("СОХРАНИТЬ ПРОФИЛЬ").apply { setOnClickListener { saveNewProfile(configInput.text.toString()) } }, buttonParams())
+            vlessPanel.addView(makeButton("ИМПОРТ ПРОФИЛЯ").apply {
+                setOnClickListener { dialogRestoreProfileBackup() }
+            }, buttonParams())
         } else {
             vlessPanel.addView(TextView(this).apply {
                 text = "СОХРАНЁННЫЕ ПРОФИЛИ"; textSize = 10f; setTextColor(Color.rgb(133, 147, 168))
@@ -266,10 +269,12 @@ class MainActivity : Activity() {
             vlessPanel.addView(profileScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight * minOf(profiles.size, 3)))
             vlessPanel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply { setOnClickListener { showAddProfileDialog() } }, buttonParams())
         }
-        vlessPanel.addView(connectButton, buttonParams())
+        if (profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED) {
+            vlessPanel.addView(connectButton, buttonParams())
+            connectButton.isEnabled = true
+            connectButton.alpha = 1f
+        }
         if (diagnosticLogsEnabled()) addDiagnosticPanel()
-        connectButton.isEnabled = profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED
-        connectButton.alpha = if (connectButton.isEnabled) 1f else 0.45f
     }
 
 
