@@ -27,9 +27,9 @@ internal object SplitTunnelApps {
         "ru.yandex.weatherplugin", "ru.yandex.taxi", "ru.yandex.market",
         "ru.yandex.metro", "ru.yandex.traffic", "ru.yandex.zen",
         // Banks
-        "ru.sberbankmobile", "ru.alfabank.mobile.android", "ru.domrf.mobile",
+        "ru.sberbankmobile", "ru.alfabank.mobile.android", "com.bank.domrf.v2",
         "com.idamob.tinkoff.android", "ru.vtb24.mobilebanking.android",
-        "ru.rshb.dbo", "ru.gazprombank.android", "ru.sovcombank.app",
+        "ru.rshb.dbo", "ru.gazprombank.android.mobilebank.app", "ru.sovcombank.app",
         "ru.sovcomcard.halva.v2",
         // Russian services and platforms
         "com.logistic.sdek", "ru.auto.ara", "ru.hh.android", "ru.dns.shop.android",
