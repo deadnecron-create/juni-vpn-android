@@ -11,12 +11,13 @@ import java.io.File
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
+import app.junivpn.core.VpnEngine
 import org.json.JSONObject
 
 /** Owns the Android TUN descriptor and the matching libXray instance. */
 class JuniVpnService : VpnService() {
     @Volatile private var tun: ParcelFileDescriptor? = null
-    @Volatile private var engine: LibXrayClient? = null
+    @Volatile private var engine: VpnEngine? = null
     @Volatile private var cancelRequested = false
     @Volatile private var workerActive = false
     @Volatile private var serverAddress: String = "Сервер не определён"
@@ -25,6 +26,22 @@ class JuniVpnService : VpnService() {
     @Volatile private var lastTx = 0L
     @Volatile private var lastTrafficAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val connectivityManager by lazy { getSystemService(android.net.ConnectivityManager::class.java) }
+    @Volatile private var networkCallbackRegistered = false
+    private val networkDiagnosticsCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) { logNetworkDetails("available", network) }
+        override fun onLost(network: android.net.Network) {
+            DiagnosticLog.append(this@JuniVpnService, "ANDROID_NETWORK", "event=lost; network=$network")
+        }
+        override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+            logNetworkDetails("capabilities_changed", network, capabilities)
+        }
+        override fun onLinkPropertiesChanged(network: android.net.Network, properties: android.net.LinkProperties) {
+            DiagnosticLog.append(this@JuniVpnService, "ANDROID_NETWORK",
+                "event=link_properties_changed; network=$network; interface=${properties.interfaceName}; dnsServers=${properties.dnsServers.joinToString(",")}; " +
+                    "privateDnsActive=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) properties.isPrivateDnsActive else "unsupported"}")
+        }
+    }
     private val trafficUpdater = object : Runnable {
         override fun run() {
             if (engine == null || tun == null || cancelRequested) return
@@ -69,6 +86,29 @@ class JuniVpnService : VpnService() {
             return
         }
 
+        val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+        val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
+        val validSelectedPackages = selectedPackages.filter { selectedPackage ->
+            if (selectedPackage == packageName) return@filter false
+            runCatching {
+                packageManager.getApplicationInfo(selectedPackage, 0)
+            }.isSuccess
+        }
+        val ignoredPackages = selectedPackages.size - validSelectedPackages.size
+        if (ignoredPackages > 0) {
+            splitPreferences.edit()
+                .putStringSet(KEY_SPLIT_PACKAGES, validSelectedPackages.toSet())
+                .apply()
+            DiagnosticLog.append(this, "SPLIT_POLICY",
+                "Removed $ignoredPackages stale or self package entries from selection")
+        }
+        if (splitMode == SPLIT_VPN_SELECTED && validSelectedPackages.isEmpty()) {
+            finishWithError("Для режима «Только выбранные приложения через VPN» выбери хотя бы одно установленное приложение.")
+            stopSelf(startId)
+            return
+        }
+
         for (attempt in 1..MAX_ATTEMPTS) {
             if (cancelRequested) {
                 finishStopped(startId)
@@ -87,7 +127,7 @@ class JuniVpnService : VpnService() {
                 // It runs in an isolated instance before the system-wide TUN is established.
                 val pingStarted = System.currentTimeMillis()
                 DiagnosticLog.append(this, "PING", "Вызов libXray pingBatch")
-                val pingResult = LibXrayClient(this).ping(config, ATTEMPT_TIMEOUT_SECONDS, connectivityUrl)
+                val pingResult = LibXrayClient(this).probe(config, ATTEMPT_TIMEOUT_SECONDS, connectivityUrl)
                 DiagnosticLog.append(this, "PING", "Успех за ${System.currentTimeMillis() - pingStarted} ms; success=${pingResult.optBoolean("success", false)}")
 
                 if (cancelRequested) {
@@ -96,55 +136,67 @@ class JuniVpnService : VpnService() {
                 }
 
                 DiagnosticLog.append(this, "TUN", "Проверка пройдена; подготовка Android TUN")
+                registerNetworkDiagnostics()
+                logActiveNetworkSnapshot("before_tun")
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
-                val dnsAddress = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                    .getString(KEY_DNS_OVERRIDE, "")
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() } ?: DNS_IPV4
+                val settings = app.junivpn.core.VpnSettingsStore(this).read()
+                val ipv6Enabled = settings.ipv6Enabled
+                val dnsAddress = settings.dnsOverride.trim().ifBlank { DNS_IPV4 }
+                if (!ipv6Enabled && dnsAddress.contains(":")) {
+                    error("IPv6 отключён, но в настройках DNS указан IPv6-адрес. Укажи IPv4 DNS или включи IPv6.")
+                }
                 val builder = Builder()
                     .setSession("Juni VPN")
                     .setMtu(1500)
                     .addAddress("10.77.0.1", 32)
                     .addRoute("0.0.0.0", 0)
                     .addDnsServer(dnsAddress)
-                    .addAddress("fd77:4a75:6e69::1", 128)
-                    .addRoute("::", 0)
-                DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
+                if (ipv6Enabled) {
+                    builder.addAddress("fd77:4a75:6e69::1", 128)
+                        .addRoute("::", 0)
+                }
 
-                val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
-                val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
                 when (splitMode) {
                     SPLIT_BYPASS_SELECTED -> {
-                        selectedPackages.forEach { builder.addDisallowedApplication(it) }
-                        DiagnosticLog.append(this, "SPLIT", "Все приложения через VPN; исключений: ${selectedPackages.size}")
+                        validSelectedPackages.forEach { builder.addDisallowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT_POLICY",
+                            "mode=bypass_selected; selectedPackages=${validSelectedPackages.size}; allOtherApps=VPN")
                     }
                     SPLIT_VPN_SELECTED -> {
-                        check(selectedPackages.isNotEmpty()) {
-                            "Для режима «Все без VPN, за исключением» выбери хотя бы одно приложение"
-                        }
-                        selectedPackages.forEach { builder.addAllowedApplication(it) }
-                        DiagnosticLog.append(this, "SPLIT", "Только выбранные приложения через VPN; выбрано: ${selectedPackages.size}")
+                        validSelectedPackages.forEach { builder.addAllowedApplication(it) }
+                        DiagnosticLog.append(this, "SPLIT_POLICY",
+                            "mode=vpn_selected; selectedPackages=${validSelectedPackages.size}; allOtherApps=direct")
                     }
-                    else -> DiagnosticLog.append(this, "SPLIT", "Раздельный VPN выключен; весь трафик направляется в VPN")
+                    else -> DiagnosticLog.append(this, "SPLIT_POLICY", "mode=off; allApps=VPN")
                 }
+
+                DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
+                DiagnosticLog.append(this, "IPV6_POLICY",
+                    "IPv6 enabled=$ipv6Enabled; IPv4 default route=0.0.0.0/0; IPv6 default route=${if (ipv6Enabled) "::/0" else "not-installed"}")
+                DiagnosticLog.append(this, "DNS_POLICY",
+                    "Android VPN DNS=$dnsAddress; IPv4 default route=0.0.0.0/0; IPv6=${if (ipv6Enabled) "enabled (::/0)" else "disabled"}; MTU=1500")
 
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
                 DiagnosticLog.append(this, "TUN", "TUN-интерфейс создан; fd=${established.fd}")
+                logActiveNetworkSnapshot("after_tun_establish")
                 tun = established
 
                 val client = LibXrayClient(this)
                 engine = client
-                client.prepareDnsAndSocketProtection(if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53")
+                val dnsEndpoint = if (dnsAddress.contains(":")) "[$dnsAddress]:53" else "$dnsAddress:53"
+                DiagnosticLog.append(this, "DNS_POLICY", "Подготовка libXray DNS resolver: $dnsEndpoint")
+                client.prepare(dnsEndpoint)
+                DiagnosticLog.append(this, "DNS_POLICY", "libXray prepare завершился без исключения; проверяем фактические потоки отдельно")
                 DiagnosticLog.append(this, "XRAY", "Вызов runXray")
                 client.start(config, established.fd)
                 DiagnosticLog.append(this, "XRAY", "runXray вернул управление")
+                DiagnosticLog.append(this, "DNS_POLICY", "Запуск Xray завершён на уровне API; отсутствие DNS-утечек этим не подтверждается")
 
                 check(!cancelRequested) { "Остановлено пользователем" }
-                check(client.state().optJSONObject("data")?.optBoolean("running", false) == true) {
+                check(client.isRunning()) {
                     "Xray не перешёл в состояние running"
                 }
 
@@ -156,7 +208,7 @@ class JuniVpnService : VpnService() {
                 mainHandler.post(trafficUpdater)
                 return
             } catch (error: Throwable) {
-                DiagnosticLog.append(this, "ATTEMPT", "Попытка $attempt завершилась ошибкой", error)
+                DiagnosticLog.append(this, "ATTEMPT", "Попытка $attempt завершилась ошибкой; tunOpen=${tun != null}; engineCreated=${engine != null}", error)
                 cleanupTunnel()
                 if (cancelRequested) {
                     finishStopped(startId)
@@ -272,6 +324,57 @@ class JuniVpnService : VpnService() {
     }
 
 
+    private fun registerNetworkDiagnostics() {
+        if (networkCallbackRegistered) return
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkDiagnosticsCallback)
+            networkCallbackRegistered = true
+            DiagnosticLog.append(this, "ANDROID_NETWORK", "NetworkCallback зарегистрирован: наблюдение default network, capabilities и link properties")
+        } catch (error: Throwable) {
+            DiagnosticLog.append(this, "ANDROID_NETWORK", "Не удалось зарегистрировать NetworkCallback", error)
+        }
+    }
+
+    private fun unregisterNetworkDiagnostics() {
+        if (!networkCallbackRegistered) return
+        runCatching { connectivityManager.unregisterNetworkCallback(networkDiagnosticsCallback) }
+            .onFailure { DiagnosticLog.append(this, "ANDROID_NETWORK", "Ошибка снятия NetworkCallback", it) }
+        networkCallbackRegistered = false
+    }
+
+    private fun logNetworkDetails(stage: String, network: android.net.Network, supplied: android.net.NetworkCapabilities? = null) {
+        runCatching {
+            val caps = supplied ?: connectivityManager.getNetworkCapabilities(network)
+            val props = connectivityManager.getLinkProperties(network)
+            val transports = listOf(
+                android.net.NetworkCapabilities.TRANSPORT_WIFI to "WIFI",
+                android.net.NetworkCapabilities.TRANSPORT_CELLULAR to "CELLULAR",
+                android.net.NetworkCapabilities.TRANSPORT_ETHERNET to "ETHERNET",
+                android.net.NetworkCapabilities.TRANSPORT_VPN to "VPN"
+            ).filter { caps?.hasTransport(it.first) == true }.joinToString(",") { it.second }
+            DiagnosticLog.append(this, "ANDROID_NETWORK",
+                "event=$stage; network=$network; interface=${props?.interfaceName}; transports=$transports; " +
+                    "validated=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)}; " +
+                    "internet=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)}; " +
+                    "dnsServers=${props?.dnsServers?.joinToString(",")}; " +
+                    "privateDnsActive=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) props?.isPrivateDnsActive else "unsupported"}")
+        }.onFailure { DiagnosticLog.append(this, "ANDROID_NETWORK", "Ошибка чтения network event=$stage", it) }
+    }
+
+    private fun logActiveNetworkSnapshot(stage: String) {
+        runCatching {
+            val network = connectivityManager.activeNetwork
+            val caps = network?.let(connectivityManager::getNetworkCapabilities)
+            val props = network?.let(connectivityManager::getLinkProperties)
+            DiagnosticLog.append(this, "ANDROID_NETWORK",
+                "stage=$stage; network=$network; interface=${props?.interfaceName}; " +
+                    "validated=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)}; " +
+                    "internet=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)}; " +
+                    "dnsServers=${props?.dnsServers?.joinToString(",")}; " +
+                    "privateDnsActive=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) props?.isPrivateDnsActive else "unsupported"}")
+        }.onFailure { DiagnosticLog.append(this, "ANDROID_NETWORK", "Не удалось получить network snapshot: ${it.javaClass.simpleName}", it) }
+    }
+
     private fun resetTrafficCounters() {
         lastRx = 0L
         lastTx = 0L
@@ -375,6 +478,7 @@ class JuniVpnService : VpnService() {
 
     override fun onDestroy() {
         cancelRequested = true
+        unregisterNetworkDiagnostics()
         cleanupTunnel()
         super.onDestroy()
     }
