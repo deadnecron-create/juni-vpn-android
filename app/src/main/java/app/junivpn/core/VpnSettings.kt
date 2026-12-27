@@ -18,7 +18,9 @@ class VpnSettingsStore(context: Context) {
 
     fun read() = VpnSettings(
         connectivityUrl = prefs.getString(KEY_URL, VpnSettings.DEFAULT_CONNECTIVITY_URL)
-            ?.takeIf(String::isNotBlank) ?: VpnSettings.DEFAULT_CONNECTIVITY_URL,
+            ?.takeIf(String::isNotBlank)
+            ?.let { if (it == "https://ya.ru/") VpnSettings.DEFAULT_CONNECTIVITY_URL else it }
+            ?: VpnSettings.DEFAULT_CONNECTIVITY_URL,
         dnsOverride = prefs.getString(KEY_DNS, "").orEmpty(),
         diagnosticsEnabled = prefs.getBoolean(KEY_LOGS, false),
         ipv6Enabled = prefs.getBoolean(KEY_IPV6, false)
