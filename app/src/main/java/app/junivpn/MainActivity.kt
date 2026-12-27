@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
     private val notificationPermissionRequest = 4108
     private var pendingProfileJson: String? = null
+    private var pendingBackupProfile: VlessProfile? = null
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val settingsStore by lazy { VpnSettingsStore(this) }
     private val profileStore by lazy { EncryptedProfileStore(this) }
@@ -570,9 +571,9 @@ class MainActivity : Activity() {
         }
         val urlInput = styledInput(
             settingsStore.read().connectivityUrl,
-            "https://ya.ru/",
+            "https://google.com/",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        )
+        ).apply { setTextColor(Color.rgb(160, 174, 195)) }
         val dnsInput = styledInput(
             settingsStore.read().dnsOverride,
             "1.1.1.1",
@@ -943,18 +944,18 @@ class MainActivity : Activity() {
                 pickerContent.addView(search, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
-                fun addHeaderDivider(bottomMarginDp: Int) {
+                fun addHeaderDivider(bottomMarginDp: Int, topMarginDp: Int = 10) {
                     pickerContent.addView(View(this).apply {
                         setBackgroundColor(Color.rgb(76, 89, 106))
                     }, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
                     ).apply {
-                        topMargin = (10 * density).toInt()
+                        topMargin = (topMarginDp * density).toInt()
                         bottomMargin = (bottomMarginDp * density).toInt()
                     })
                 }
                 addHeaderDivider(2)
-                addHeaderDivider(8)
+                addHeaderDivider(4, topMarginDp = 2)
 
                 val list = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -1166,6 +1167,23 @@ class MainActivity : Activity() {
             pendingProfileJson = null
             if (resultCode == RESULT_OK && raw != null) startVpnService(raw)
             else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
+        } else if (requestCode == profileBackupRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val profile = pendingBackupProfile
+            pendingBackupProfile = null
+            if (profile != null) {
+                runCatching {
+                    val backup = ProfileCodec().encodeJuniProfile(profile.name, profile.json)
+                    contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(backup) }
+                        ?: error("Не удалось открыть файл для записи")
+                }.onSuccess {
+                    Toast.makeText(this, "Резервная копия профиля сохранена", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Ошибка создания копии: " + (error.message ?: "ошибка записи"), Toast.LENGTH_LONG).show()
+                }
+            }
+        } else if (requestCode == profileRestoreRequest && resultCode == RESULT_OK) {
+            data?.data?.let(::restoreProfileBackup)
         } else if (requestCode == diagnosticSaveRequest && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             runCatching {
@@ -1290,6 +1308,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
             addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (280 * resources.displayMetrics.density).toInt()))
             addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
+            addView(makeButton("ВОССТАНОВИТЬ ИЗ РЕЗЕРВНОЙ КОПИИ").apply {
+                setOnClickListener { dialogRestoreProfileBackup() }
+            }, buttonParams())
         }
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Новый профиль").setView(content)
             .setNegativeButton("ОТМЕНА", null).setPositiveButton("СОХРАНИТЬ", null).create()
@@ -1428,6 +1449,8 @@ class MainActivity : Activity() {
 
         action("Экспорт", android.R.drawable.ic_menu_share) { exportProfileBase64(profile) }
         divider()
+        action("Резервная копия", android.R.drawable.ic_menu_save) { createProfileBackup(profile) }
+        divider()
         action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) { updated -> showProfileActions(updated) } }
         divider()
         action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
@@ -1450,6 +1473,35 @@ class MainActivity : Activity() {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
     }
+    private fun createProfileBackup(profile: VlessProfile) {
+        pendingBackupProfile = profile
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "JuniVPN-" + profile.name.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".jvpn")
+        }
+        startActivityForResult(intent, profileBackupRequest)
+    }
+
+    private fun dialogRestoreProfileBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }
+        startActivityForResult(intent, profileRestoreRequest)
+    }
+
+    private fun restoreProfileBackup(uri: android.net.Uri) {
+        runCatching {
+            val payload = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Не удалось прочитать резервную копию")
+            saveNewProfile(payload)
+        }.onFailure { error ->
+            Toast.makeText(this, "Не удалось восстановить профиль: " + (error.message ?: "ошибка чтения"), Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun renameProfile(profile: VlessProfile, afterRename: ((VlessProfile) -> Unit)? = null) {
         val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
@@ -1618,6 +1670,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val diagnosticSaveRequest = 4109
+        private const val profileBackupRequest = 4110
+        private const val profileRestoreRequest = 4111
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
@@ -1629,7 +1683,7 @@ class MainActivity : Activity() {
         private const val SPLIT_OFF = "off"
         private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
         private const val SPLIT_VPN_SELECTED = "vpn_selected"
-        private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
+        private const val DEFAULT_CONNECTIVITY_URL = "https://google.com/"
         private const val TAB_VLESS = "vless"
         private const val TAB_IKEV2 = "ikev2"
     }
