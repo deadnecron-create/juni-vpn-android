@@ -44,7 +44,7 @@ internal object SplitTunnelApps {
         "ru.megamarket.marketplace", "com.yandex.lavka", "ru.foodfox.client",
         "ru.smmd.superdelivery",
         // Public services and government apps
-        "ru.rostel", "ru.gosuslugi.auto", "ru.gosuslugi.goskey",
+        "ru.rostel", "ru.sigma.gisgkh", "ru.gosuslugi.auto", "ru.gosuslugi.goskey",
         "ru.gosuslugi.culture", "ru.gosuslugi.pos", "ru.gosuslugi.pos.executor",
         "ru.gosuslugi.migrant", "ru.gosuslugi.volunteer", "ru.gosuslugi.school",
         // Roads and fuel stations
