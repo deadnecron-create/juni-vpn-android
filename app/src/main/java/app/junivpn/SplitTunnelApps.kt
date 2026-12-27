@@ -16,7 +16,7 @@ internal object SplitTunnelApps {
     private const val KEY_REVIEWED_BYPASS_REVISION = "reviewed_default_bypass_revision"
     private const val KEY_REVIEWED_VPN_REVISION = "reviewed_default_vpn_revision"
 
-    const val DEFAULT_BYPASS_REVISION = 1
+    const val DEFAULT_BYPASS_REVISION = 2
     const val DEFAULT_VPN_REVISION = 1
 
     // Russian services: defaults are applied only when the corresponding app is installed.
@@ -34,7 +34,27 @@ internal object SplitTunnelApps {
         // Russian services and platforms
         "com.logistic.sdek", "ru.auto.ara", "ru.hh.android", "ru.dns.shop.android",
         "ru.mail.mailapp", "com.vkontakte.android", "com.vk.im", "com.uma.musicvk",
-        "com.vk.clips", "com.vk.vkvideo", "ru.ok.android", "ru.vk.store", "ru.rutube.app"
+        "com.vk.clips", "com.vk.vkvideo", "ru.ok.android", "ru.vk.store", "ru.rutube.app",
+        // Russian banking, insurance and investment services
+        "ru.raiffeisennews", "ru.alfadirect.app", "ru.alfastrah.app", "alfa.life.mapp",
+        // Corporate workspace
+        "com.mobilitylab.workspadx", "com.mobilitylab.workspadx.editor",
+        // Retail, delivery and restaurants
+        "ru.kfc.kfc_delivery", "com.avito.android", "ru.beru.android",
+        "ru.megamarket.marketplace", "com.yandex.lavka", "ru.foodfox.client",
+        "ru.smmd.superdelivery",
+        // Public services and government apps
+        "ru.gosuslugi", "ru.gosuslugi.auto", "ru.gosuslugi.goskey",
+        "ru.gosuslugi.culture", "ru.gosuslugi.pos", "ru.gosuslugi.pos.executor",
+        "ru.gosuslugi.migrant", "ru.gosuslugi.volunteer", "ru.gosuslugi.school",
+        // Roads and fuel stations
+        "ru.russianhighways.mobile", "ru.pichesky.rosneft",
+        "ru.serebryakovas.lukoilmobileapp",
+        // Sber ecosystem and mobile operators
+        "pro.sber_zvuk", "com.zvooq.openplay", "ru.megafon.mlk",
+        "ru.beeline.services", "ru.mts.mymts",
+        // Yandex navigation, marketplace, food and grocery delivery
+        "ru.yandex.yandexnavi", "com.yandex.searchapp", "ru.yandex.market.partner"
     )
 
     val DEFAULT_VPN_APPS: Set<String> = setOf(
