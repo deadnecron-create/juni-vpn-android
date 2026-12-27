@@ -462,8 +462,9 @@ class MainActivity : Activity() {
             routingSection.visibility = if (splitEnabled) View.VISIBLE else View.GONE
         }
         content.addView(splitRow, matchWrap())
+        // Keep the separator visible even when split tunneling is disabled.
+        addSectionDivider(content)
 
-        addSectionDivider(routingSection)
         routingSection.addView(TextView(this).apply {
             text = "МЕТОД МАРШРУТИЗАЦИИ"
             textSize = 14f
