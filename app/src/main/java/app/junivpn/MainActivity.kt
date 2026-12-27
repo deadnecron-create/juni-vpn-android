@@ -421,6 +421,11 @@ class MainActivity : Activity() {
         }, matchWrap())
         addSectionDivider(content, double = true)
 
+        val routingSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (currentSplitMode() == SPLIT_OFF) View.GONE else View.VISIBLE
+        }
+
         val splitRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -448,10 +453,6 @@ class MainActivity : Activity() {
         }
         content.addView(splitRow, matchWrap())
 
-        val routingSection = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = if (currentSplitMode() == SPLIT_OFF) View.GONE else View.VISIBLE
-        }
         addSectionDivider(routingSection)
         routingSection.addView(TextView(this).apply {
             text = "МЕТОД МАРШРУТИЗАЦИИ"
