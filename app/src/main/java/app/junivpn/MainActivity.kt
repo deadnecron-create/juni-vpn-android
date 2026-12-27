@@ -1086,7 +1086,7 @@ class MainActivity : Activity() {
                     (12 * density).toInt(), (18 * density).toInt())
                 setOnClickListener { onClick() }
             }
-            item.addView(ImageView(this).apply {
+            item.addView(android.widget.ImageView(this).apply {
                 setImageResource(icon)
                 setColorFilter(if (destructive) Color.rgb(226, 126, 126) else Color.rgb(174, 194, 216))
                 scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
