@@ -118,20 +118,27 @@ class JuniVpnService : VpnService() {
                 publishState(STATE_CONNECTING, "Сервер доступен. Запуск туннеля…")
                 publishStatus("Сервер доступен. Запуск туннеля")
 
-                val dnsAddress = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                    .getString(KEY_DNS_OVERRIDE, "")
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() } ?: DNS_IPV4
+                val settings = app.junivpn.core.VpnSettingsStore(this).read()
+                val ipv6Enabled = settings.ipv6Enabled
+                val dnsAddress = settings.dnsOverride.trim().ifBlank { DNS_IPV4 }
+                if (!ipv6Enabled && dnsAddress.contains(":")) {
+                    error("IPv6 отключён, но в настройках DNS указан IPv6-адрес. Укажи IPv4 DNS или включи IPv6.")
+                }
                 val builder = Builder()
                     .setSession("Juni VPN")
                     .setMtu(1500)
                     .addAddress("10.77.0.1", 32)
                     .addRoute("0.0.0.0", 0)
                     .addDnsServer(dnsAddress)
-                    .addAddress("fd77:4a75:6e69::1", 128)
-                    .addRoute("::", 0)
+                if (ipv6Enabled) {
+                    builder.addAddress("fd77:4a75:6e69::1", 128)
+                        .addRoute("::", 0)
+                }
                 DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
-                DiagnosticLog.append(this, "DNS_POLICY", "Android VPN DNS=$dnsAddress; IPv4 default route=0.0.0.0/0; IPv6 default route=::/0; MTU=1500")
+                DiagnosticLog.append(this, "IPV6_POLICY",
+                    "IPv6 enabled=$ipv6Enabled; IPv4 default route=0.0.0.0/0; IPv6 default route=\${if (ipv6Enabled) "::/0" else "not-installed"}")
+                DiagnosticLog.append(this, "DNS_POLICY",
+                    "Android VPN DNS=$dnsAddress; IPv4 default route=0.0.0.0/0; IPv6=\${if (ipv6Enabled) "enabled (::/0)" else "disabled"}; MTU=1500")
 
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")

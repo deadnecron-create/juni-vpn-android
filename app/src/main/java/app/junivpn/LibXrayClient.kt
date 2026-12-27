@@ -60,6 +60,7 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
                     val sourcePort = (args?.getOrNull(2) as? Number)?.toInt() ?: -1
                     val destinationIp = args?.getOrNull(3)?.toString() ?: "?"
                     val destinationPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
+                    val family = if (destinationIp.contains(":")) "IPV6" else "IPV4"
                     val kind = when {
                         destinationPort == 53 -> "DNS"
                         destinationPort == 853 -> "DOT"
@@ -67,20 +68,20 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
                         destinationPort == 443 && network.equals("tcp", true) -> "TCP443"
                         else -> "OTHER"
                     }
-                    val counter = flowCounters.computeIfAbsent("$kind/$network") {
+                    val counter = flowCounters.computeIfAbsent("$family/$kind/$network") {
                         java.util.concurrent.atomic.AtomicLong(0)
                     }
                     val flowNumber = counter.incrementAndGet()
-                    // Keep 443 flows visible; aggregate repetitive DNS/other traffic.
+                    // Keep 443 flows visible; aggregate repetitive DNS/other traffic per address family.
                     val shouldLog = kind == "UDP443" || kind == "TCP443" || flowNumber <= 20 || flowNumber % 50L == 0L
                     if (shouldLog) {
-                        DiagnosticLog.append(vpnService, "TUN_FLOW",
-                            "class=$kind; flowNo=$flowNumber; network=$network; $sourceIp:$sourcePort -> $destinationIp:$destinationPort; admitted=true; note=flow-admitted-not-delivery")
+                        DiagnosticLog.append(vpnService, "TUN_FLOW_$family",
+                            "family=$family; class=$kind; flowNo=$flowNumber; network=$network; $sourceIp:$sourcePort -> $destinationIp:$destinationPort; admitted=true; note=flow-admitted-not-delivery")
                     }
                     if (kind == "UDP443" || kind == "TCP443") {
                         val transport = if (kind == "UDP443") "UDP/443 (QUIC candidate)" else "TCP/443 (TLS/HTTPS candidate)"
-                        DiagnosticLog.append(vpnService, "TRANSPORT_FLOW",
-                            "transport=$transport; flowNo=$flowNumber; destination=$destinationIp:$destinationPort")
+                        DiagnosticLog.append(vpnService, "TRANSPORT_FLOW_$family",
+                            "family=$family; transport=$transport; flowNo=$flowNumber; destination=$destinationIp:$destinationPort")
                     }
                     true
                 }

@@ -398,6 +398,12 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             isChecked = settingsStore.read().diagnosticsEnabled
         }
+        val ipv6Switch = Switch(this).apply {
+            text = "IPv6 через VPN"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            isChecked = settingsStore.read().ipv6Enabled
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 0)
@@ -429,6 +435,14 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 10)
             }, matchWrap())
             addView(dnsInput, matchWrap())
+            addSectionDivider(this, topSpaceDp = 14)
+            addView(TextView(this@MainActivity).apply {
+                text = "Отключение IPv6 убирает IPv6-адрес и маршрут из VPN TUN. Изменение применяется при следующем подключении."
+                textSize = 12f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, 8)
+            }, matchWrap())
+            addView(ipv6Switch, matchWrap())
             addSectionDivider(this, topSpaceDp = 14)
             addView(logsSwitch, matchWrap())
             addSectionDivider(this, topSpaceDp = 8)
@@ -465,12 +479,17 @@ class MainActivity : Activity() {
                         return@setOnClickListener
                     }
                 }
+                if (!ipv6Switch.isChecked && dns.contains(":")) {
+                    dnsInput.error = "При отключённом IPv6 укажи IPv4 DNS"
+                    return@setOnClickListener
+                }
                 val oldLogsEnabled = diagnosticLogsEnabled()
                 settingsStore.write(
                     app.junivpn.core.VpnSettings(
                         connectivityUrl = url,
                         dnsOverride = dns,
-                        diagnosticsEnabled = logsSwitch.isChecked
+                        diagnosticsEnabled = logsSwitch.isChecked,
+                        ipv6Enabled = ipv6Switch.isChecked
                     )
                 )
                 if (oldLogsEnabled != logsSwitch.isChecked) {
