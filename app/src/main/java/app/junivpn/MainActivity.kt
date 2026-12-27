@@ -346,18 +346,42 @@ class MainActivity : Activity() {
     }
 
     private fun showSettingsDialog() {
+        val density = resources.displayMetrics.density
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
-            addView(TextView(this@MainActivity).apply {
-                text = "Настройки подключения, диагностики и DNS"
-                textSize = 13f
-                setTextColor(Color.rgb(160, 174, 195))
-            }, matchWrap())
-            addView(makeButton("ОТКРЫТЬ НАСТРОЙКИ").apply {
-                setOnClickListener { showAdvancedSettingsDialog() }
-            }, buttonParams())
         }
+        val splitRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        splitRow.addView(TextView(this).apply {
+            text = "Раздельный VPN"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        splitToggle = Switch(this).apply {
+            isChecked = currentSplitMode() != SPLIT_OFF
+            contentDescription = "Включить раздельный VPN"
+            setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+        }
+        splitRow.addView(splitToggle)
+        splitRow.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Настройки раздельного VPN"
+            setPadding(8, 8, 8, 8)
+            setOnClickListener { showSplitTunnelingDialog() }
+        }, LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()))
+        content.addView(splitRow, matchWrap())
+
+        content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
+        addSectionDivider(content, double = true, topSpaceDp = 14)
+        content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
+            setOnClickListener { showAdvancedSettingsDialog() }
+        }, buttonParams())
+
         android.app.AlertDialog.Builder(this)
             .setTitle("Настройки")
             .setView(content)
