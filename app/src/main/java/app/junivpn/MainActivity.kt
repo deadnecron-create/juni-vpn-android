@@ -1192,6 +1192,23 @@ class MainActivity : Activity() {
             }
         } else if (requestCode == profileRestoreRequest && resultCode == RESULT_OK) {
             data?.data?.let(::restoreProfileBackup)
+        } else if (requestCode == profileArchiveSaveRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val archive = pendingArchiveJson
+            pendingArchiveJson = null
+            if (archive != null) {
+                runCatching {
+                    contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                        it.write(archive)
+                    } ?: error("Не удалось открыть архив для записи")
+                }.onSuccess {
+                    Toast.makeText(this, "Архив профилей сохранён", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Ошибка сохранения архива: " + (error.message ?: "ошибка записи"), Toast.LENGTH_LONG).show()
+                }
+            }
+        } else if (requestCode == profileArchiveRestoreRequest && resultCode == RESULT_OK) {
+            data?.data?.let(::restoreProfilesArchive)
         } else if (requestCode == diagnosticSaveRequest && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             runCatching {
@@ -1533,6 +1550,141 @@ class MainActivity : Activity() {
         startActivityForResult(intent, profileBackupRequest)
     }
 
+    private fun createProfilesArchiveBackup() {
+        if (profiles.isEmpty()) {
+            Toast.makeText(this, "Нет профилей для резервного копирования", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val archive = org.json.JSONObject().apply {
+            put("format", "junivpn-profile-archive")
+            put("version", 1)
+            put("profiles", org.json.JSONArray().apply {
+                profiles.forEach { profile ->
+                    put(org.json.JSONObject().apply {
+                        put("name", profile.name)
+                        put("config", profile.json)
+                    })
+                }
+            })
+        }.toString(2)
+        val fileName = "JuniVPN-profiles-" +
+            java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) +
+            ".jvpa"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var archiveUri: android.net.Uri? = null
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/JuniVPN")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Не удалось создать архив")
+                archiveUri = uri
+                contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(archive)
+                } ?: error("Не удалось открыть архив для записи")
+                contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }, null, null)
+            }.onSuccess {
+                Toast.makeText(this, "Архив сохранён в Загрузки/JuniVPN", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                archiveUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                Toast.makeText(this, "Ошибка создания архива: " + (error.message ?: "ошибка записи"), Toast.LENGTH_LONG).show()
+            }
+        } else {
+            pendingArchiveJson = archive
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+            }
+            startActivityForResult(intent, profileArchiveSaveRequest)
+        }
+    }
+
+    private fun importProfilesArchive() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+            putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents",
+                    "primary:Download/JuniVPN"
+                )
+            )
+        }
+        startActivityForResult(intent, profileArchiveRestoreRequest)
+    }
+
+    private fun restoreProfilesArchive(uri: android.net.Uri) {
+        if (!profileStorageAvailable) {
+            Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val payload = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Не удалось прочитать архив")
+            val archive = org.json.JSONObject(payload)
+            require(archive.optString("format") == "junivpn-profile-archive") { "Неизвестный формат архива" }
+            require(archive.optInt("version", -1) == 1) { "Неподдерживаемая версия архива" }
+            val items = archive.optJSONArray("profiles") ?: error("В архиве нет списка профилей")
+            val existing = profiles.map { canonicalJson(it.json) }.toMutableSet()
+            val imported = mutableListOf<VlessProfile>()
+            var duplicates = 0
+            var invalid = 0
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index)
+                val config = item?.optString("config")?.takeIf { it.isNotBlank() }
+                if (config == null) {
+                    invalid++
+                    continue
+                }
+                val validConfig = runCatching {
+                    val decoded = decodeConfigInput(config)
+                    XrayConfigValidator.validate(decoded)
+                    decoded
+                }.getOrNull()
+                if (validConfig == null) {
+                    invalid++
+                    continue
+                }
+                val canonical = runCatching { canonicalJson(validConfig) }.getOrNull()
+                if (canonical == null) {
+                    invalid++
+                    continue
+                }
+                if (!existing.add(canonical)) {
+                    duplicates++
+                    continue
+                }
+                val name = item.optString("name").trim().ifBlank {
+                    runCatching { suggestedProfileName(validConfig) }.getOrDefault("Импортированный профиль")
+                }
+                imported.add(VlessProfile(java.util.UUID.randomUUID().toString(), name, validConfig))
+            }
+            if (imported.isNotEmpty()) {
+                val previousProfiles = profiles.toList()
+                profiles.addAll(imported)
+                if (!persistProfiles(previousProfiles)) return
+                if (preferences.getString(KEY_DEFAULT_PROFILE, null) == null) {
+                    preferences.edit().putString(KEY_DEFAULT_PROFILE, imported.first().id).apply()
+                }
+            }
+            Toast.makeText(
+                this,
+                "Импорт завершён. Добавлено: ${imported.size}, дубликатов: $duplicates, некорректных: $invalid",
+                Toast.LENGTH_LONG
+            ).show()
+        }.onFailure { error ->
+            Toast.makeText(this, "Не удалось импортировать архив: " + (error.message ?: "ошибка чтения"), Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun dialogRestoreProfileBackup() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -1731,6 +1883,8 @@ class MainActivity : Activity() {
         private const val diagnosticSaveRequest = 4109
         private const val profileBackupRequest = 4110
         private const val profileRestoreRequest = 4111
+        private const val profileArchiveSaveRequest = 4112
+        private const val profileArchiveRestoreRequest = 4113
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
