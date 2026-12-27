@@ -1,0 +1,122 @@
+package app.junivpn
+
+import android.content.SharedPreferences
+
+/**
+ * Built-in routing defaults and independent per-mode user snapshots.
+ * User lists are full snapshots; an empty saved set is an intentional empty selection.
+ */
+internal object SplitTunnelApps {
+    private const val MODE_BYPASS = "bypass_selected"
+    private const val MODE_VPN = "vpn_selected"
+    private const val KEY_LEGACY_PACKAGES = "split_tunnel_packages"
+    private const val KEY_MIGRATION_DONE = "split_tunnel_packages_migrated_v1"
+    private const val KEY_USER_BYPASS = "user_bypass_apps"
+    private const val KEY_USER_VPN = "user_vpn_apps"
+    private const val KEY_REVIEWED_BYPASS_REVISION = "reviewed_default_bypass_revision"
+    private const val KEY_REVIEWED_VPN_REVISION = "reviewed_default_vpn_revision"
+
+    const val DEFAULT_BYPASS_REVISION = 1
+    const val DEFAULT_VPN_REVISION = 1
+
+    // Russian services: defaults are applied only when the corresponding app is installed.
+    val DEFAULT_BYPASS_APPS: Set<String> = setOf(
+        // Yandex ecosystem
+        "ru.yandex.searchplugin", "ru.yandex.yandexmaps", "ru.yandex.mail",
+        "ru.yandex.disk", "ru.yandex.music", "ru.yandex.translate",
+        "ru.yandex.weatherplugin", "ru.yandex.taxi", "ru.yandex.market",
+        "ru.yandex.metro", "ru.yandex.traffic", "ru.yandex.zen",
+        // Banks
+        "ru.sberbankmobile", "ru.alfabank.mobile.android", "ru.domrf.mobile",
+        "com.idamob.tinkoff.android", "ru.vtb24.mobilebanking.android",
+        "ru.rshb.digitalbank", "ru.gazprombank.android", "ru.sovcombank.app",
+        "ru.sovcomcard.halva.v2",
+        // Russian services and platforms
+        "com.logistic.sdek", "ru.auto.ara", "ru.hh.android", "ru.dns-shop.android",
+        "ru.mail.mailapp", "com.vkontakte.android", "ru.vk.im", "ru.ok.android",
+        "ru.vk.store", "ru.rutube.app"
+    )
+
+    val DEFAULT_VPN_APPS: Set<String> = setOf(
+        "ai.suno.android",                 // Suno
+        "com.openai.chatgpt",              // ChatGPT
+        "com.google.android.apps.bard",    // Gemini
+        "com.lovense.wear",                // Lovense Remote
+        "com.google.android.youtube",      // YouTube
+        "org.telegram.messenger",          // Telegram
+        "com.instagram.android",           // Instagram
+        "com.oculus.twilight",             // Meta Horizon
+        "com.bshg.homeconnect.android"     // Bosch Home Connect
+    )
+
+    fun userKeyFor(mode: String): String = when (mode) {
+        MODE_BYPASS -> KEY_USER_BYPASS
+        MODE_VPN -> KEY_USER_VPN
+        else -> error("Unsupported split-tunneling mode: $mode")
+    }
+
+    private fun defaultAppsFor(mode: String): Set<String> = when (mode) {
+        MODE_BYPASS -> DEFAULT_BYPASS_APPS
+        MODE_VPN -> DEFAULT_VPN_APPS
+        else -> emptySet()
+    }
+
+    @Synchronized
+    fun getSelection(preferences: SharedPreferences, mode: String): Set<String> {
+        val userKey = userKeyFor(mode)
+        if (preferences.contains(userKey)) {
+            return preferences.getStringSet(userKey, emptySet())?.toSet() ?: emptySet()
+        }
+
+        // The legacy shared list represented the last active mode. Migrate it once,
+        // only into the mode first opened after upgrade; keep the old key for rollback.
+        if (!preferences.getBoolean(KEY_MIGRATION_DONE, false)) {
+            val legacy = preferences.getStringSet(KEY_LEGACY_PACKAGES, null)
+            if (legacy != null) {
+                preferences.edit()
+                    .putStringSet(userKey, legacy.toSet())
+                    .putBoolean(KEY_MIGRATION_DONE, true)
+                    .apply()
+                return legacy.toSet()
+            }
+            preferences.edit().putBoolean(KEY_MIGRATION_DONE, true).apply()
+        }
+        return defaultAppsFor(mode)
+    }
+
+    fun pendingDefaultAdditions(preferences: SharedPreferences, mode: String): Set<String> {
+        val userKey = userKeyFor(mode)
+        if (!preferences.contains(userKey)) return emptySet()
+        val revision = revisionFor(mode)
+        val reviewedKey = reviewedRevisionKeyFor(mode)
+        if (preferences.getInt(reviewedKey, 0) >= revision) return emptySet()
+        val userApps = preferences.getStringSet(userKey, emptySet())?.toSet() ?: emptySet()
+        val additions = defaultAppsFor(mode) - userApps
+        if (additions.isEmpty()) {
+            preferences.edit().putInt(reviewedKey, revision).apply()
+        }
+        return additions
+    }
+
+    fun reviewDefaultAdditions(preferences: SharedPreferences, mode: String, accept: Boolean) {
+        val userKey = userKeyFor(mode)
+        val userApps = preferences.getStringSet(userKey, emptySet())?.toSet() ?: emptySet()
+        val updated = if (accept) userApps + defaultAppsFor(mode) else userApps
+        preferences.edit()
+            .putStringSet(userKey, updated)
+            .putInt(reviewedRevisionKeyFor(mode), revisionFor(mode))
+            .apply()
+    }
+
+    private fun reviewedRevisionKeyFor(mode: String): String = when (mode) {
+        MODE_BYPASS -> KEY_REVIEWED_BYPASS_REVISION
+        MODE_VPN -> KEY_REVIEWED_VPN_REVISION
+        else -> error("Unsupported split-tunneling mode: $mode")
+    }
+
+    private fun revisionFor(mode: String): Int = when (mode) {
+        MODE_BYPASS -> DEFAULT_BYPASS_REVISION
+        MODE_VPN -> DEFAULT_VPN_REVISION
+        else -> 0
+    }
+}
