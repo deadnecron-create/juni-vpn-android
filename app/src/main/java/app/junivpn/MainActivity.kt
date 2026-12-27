@@ -43,7 +43,6 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var diagnosticInput: EditText
     private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
-    private var splitToggle: Switch? = null
     private var applicationPickerOpening = false
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
@@ -439,17 +438,28 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         }
         splitRow.addView(splitLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        splitToggle = Switch(this).apply {
-            isChecked = currentSplitMode() != SPLIT_OFF
-            contentDescription = "Включить или выключить раздельный VPN"
-            setOnCheckedChangeListener { _, checked ->
-                setSplitEnabled(checked)
-                routingSection.visibility = if (checked) View.VISIBLE else View.GONE
-            }
+        val splitStatus = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(7), dp(14), dp(7))
         }
-        splitRow.addView(splitToggle)
+        fun updateSplitStatus(enabled: Boolean) {
+            splitStatus.text = if (enabled) "Включён" else "Выключен"
+            splitStatus.setTextColor(if (enabled) Color.rgb(45, 205, 143) else Color.rgb(160, 174, 195))
+            splitStatus.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (enabled) Color.rgb(25, 70, 57) else Color.rgb(55, 64, 78))
+                cornerRadius = 24 * density
+            }
+            splitRow.contentDescription = "Раздельный VPN: ${if (enabled) "включён" else "выключен"}. Нажмите, чтобы изменить."
+        }
+        var splitEnabled = currentSplitMode() != SPLIT_OFF
+        updateSplitStatus(splitEnabled)
+        splitRow.addView(splitStatus)
         splitRow.setOnClickListener {
-            splitToggle?.let { it.isChecked = !it.isChecked }
+            splitEnabled = !splitEnabled
+            setSplitEnabled(splitEnabled)
+            updateSplitStatus(splitEnabled)
+            routingSection.visibility = if (splitEnabled) View.VISIBLE else View.GONE
         }
         content.addView(splitRow, matchWrap())
 
@@ -740,11 +750,6 @@ class MainActivity : Activity() {
                 .putString(KEY_SPLIT_MODE, selected)
                 .putString(KEY_SPLIT_LAST_MODE, selected)
                 .apply()
-            splitToggle?.let { toggle ->
-                toggle.setOnCheckedChangeListener(null)
-                toggle.isChecked = true
-                toggle.setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
-            }
             if (vpnState == JuniVpnService.STATE_CONNECTED) {
                 Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
             }
