@@ -14,6 +14,7 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
     private val apiClass by lazy { Class.forName("libXray.LibXray") }
     private var tunFlowAdmission: Any? = null
     private var processFinder: Any? = null
+    private val flowCounters = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
 
     private fun invoke(method: String, payload: JSONObject = JSONObject()): JSONObject {
         DiagnosticLog.append(vpnService, "LIBXRAY", "Вызов метода $method")
@@ -59,13 +60,28 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
                     val sourcePort = (args?.getOrNull(2) as? Number)?.toInt() ?: -1
                     val destinationIp = args?.getOrNull(3)?.toString() ?: "?"
                     val destinationPort = (args?.getOrNull(4) as? Number)?.toInt() ?: -1
-                    val kind = when (destinationPort) {
-                        53 -> "DNS"; 853 -> "DoT"
-                        443 -> if (network.equals("udp", true)) "QUIC-or-UDP443" else "TLS-or-HTTPS"
+                    val kind = when {
+                        destinationPort == 53 -> "DNS"
+                        destinationPort == 853 -> "DOT"
+                        destinationPort == 443 && network.equals("udp", true) -> "UDP443"
+                        destinationPort == 443 && network.equals("tcp", true) -> "TCP443"
                         else -> "OTHER"
                     }
-                    DiagnosticLog.append(vpnService, "TUN_FLOW",
-                        "class=$kind; network=$network; $sourceIp:$sourcePort -> $destinationIp:$destinationPort; admitted=true")
+                    val counter = flowCounters.computeIfAbsent("$kind/$network") {
+                        java.util.concurrent.atomic.AtomicLong(0)
+                    }
+                    val flowNumber = counter.incrementAndGet()
+                    // Keep 443 flows visible; aggregate repetitive DNS/other traffic.
+                    val shouldLog = kind == "UDP443" || kind == "TCP443" || flowNumber <= 20 || flowNumber % 50L == 0L
+                    if (shouldLog) {
+                        DiagnosticLog.append(vpnService, "TUN_FLOW",
+                            "class=$kind; flowNo=$flowNumber; network=$network; $sourceIp:$sourcePort -> $destinationIp:$destinationPort; admitted=true; note=flow-admitted-not-delivery")
+                    }
+                    if (kind == "UDP443" || kind == "TCP443") {
+                        val transport = if (kind == "UDP443") "UDP/443 (QUIC candidate)" else "TCP/443 (TLS/HTTPS candidate)"
+                        DiagnosticLog.append(vpnService, "TRANSPORT_FLOW",
+                            "transport=$transport; flowNo=$flowNumber; destination=$destinationIp:$destinationPort")
+                    }
                     true
                 }
                 "toString" -> "JuniVpnTunFlowAdmission"
@@ -168,8 +184,21 @@ internal class LibXrayClient(private val vpnService: VpnService) : VpnEngine {
             }
         }
         val sniffingConfigured = config.toString().contains("sniffing")
+        val vlessSummary = (0 until (outbounds?.length() ?: 0)).mapNotNull { i ->
+            outbounds?.optJSONObject(i)?.takeIf { it.optString("protocol") == "vless" }?.let { outbound ->
+                val settings = outbound.optJSONObject("settings")
+                val stream = outbound.optJSONObject("streamSettings")
+                val mux = settings?.optJSONObject("multiplex")
+                "${outbound.optString("tag", "vless")}:flow=${settings?.optString("flow")?.ifBlank { "<none>" } ?: "<none>"};" +
+                    "network=${stream?.optString("network")?.ifBlank { "<default>" } ?: "<default>"};" +
+                    "security=${stream?.optString("security")?.ifBlank { "<none>" } ?: "<none>"};" +
+                    "muxEnabled=${mux?.optBoolean("enabled", false) ?: false};" +
+                    "xudpProxyUDP443=${mux?.optString("xudpProxyUDP443") ?: "<unset>"}"
+            }
+        }
         DiagnosticLog.append(vpnService, "XRAY_CONFIG",
-            "TUN fd=$tunFd; outbounds=${summary.joinToString(",")}; routingRules=${rules?.length() ?: 0}; dnsServers=${dnsSummary.joinToString(",")}; sniffingConfigured=$sniffingConfigured")
+            "TUN fd=$tunFd; outbounds=${summary.joinToString(",")}; vless=${vlessSummary.joinToString(" | ")}; " +
+                "routingRules=${rules?.length() ?: 0}; dnsServers=${dnsSummary.joinToString(",")}; sniffingConfigured=$sniffingConfigured")
     }
 
     override fun stop() {
