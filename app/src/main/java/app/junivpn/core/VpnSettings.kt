@@ -9,7 +9,7 @@ data class VpnSettings(
     val ipv6Enabled: Boolean = false
 ) {
     companion object {
-        const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
+        const val DEFAULT_CONNECTIVITY_URL = "https://google.com/"
     }
 }
 
