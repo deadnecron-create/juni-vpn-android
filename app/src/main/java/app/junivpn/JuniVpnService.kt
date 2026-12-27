@@ -136,9 +136,9 @@ class JuniVpnService : VpnService() {
                 }
                 DiagnosticLog.append(this, "DNS", "DNS для Android TUN: $dnsAddress")
                 DiagnosticLog.append(this, "IPV6_POLICY",
-                    "IPv6 enabled=$ipv6Enabled; IPv4 default route=0.0.0.0/0; IPv6 default route=\${if (ipv6Enabled) "::/0" else "not-installed"}")
+                    "IPv6 enabled=$ipv6Enabled; IPv4 default route=0.0.0.0/0; IPv6 default route=${if (ipv6Enabled) "::/0" else "not-installed"}")
                 DiagnosticLog.append(this, "DNS_POLICY",
-                    "Android VPN DNS=$dnsAddress; IPv4 default route=0.0.0.0/0; IPv6=\${if (ipv6Enabled) "enabled (::/0)" else "disabled"}; MTU=1500")
+                    "Android VPN DNS=$dnsAddress; IPv4 default route=0.0.0.0/0; IPv6=${if (ipv6Enabled) "enabled (::/0)" else "disabled"}; MTU=1500")
 
                 val established = builder.establish()
                     ?: error("Android не выдал TUN-интерфейс")
