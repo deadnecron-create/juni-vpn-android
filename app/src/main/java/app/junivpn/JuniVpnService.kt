@@ -138,19 +138,34 @@ class JuniVpnService : VpnService() {
                 val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
                 val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
                 val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
+                val validSelectedPackages = selectedPackages.filter { selectedPackage ->
+                    if (selectedPackage == packageName) return@filter false
+                    val appInfo = runCatching {
+                        packageManager.getApplicationInfo(selectedPackage, 0)
+                    }.getOrNull() ?: return@filter false
+                    (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0
+                }
+                val ignoredPackages = selectedPackages.size - validSelectedPackages.size
+                if (ignoredPackages > 0) {
+                    splitPreferences.edit()
+                        .putStringSet(KEY_SPLIT_PACKAGES, validSelectedPackages.toSet())
+                        .apply()
+                    DiagnosticLog.append(this, "SPLIT_POLICY",
+                        "Removed $ignoredPackages stale, system or self package entries from selection")
+                }
                 when (splitMode) {
                     SPLIT_BYPASS_SELECTED -> {
-                        selectedPackages.forEach { builder.addDisallowedApplication(it) }
+                        validSelectedPackages.forEach { builder.addDisallowedApplication(it) }
                         DiagnosticLog.append(this, "SPLIT_POLICY",
-                            "mode=bypass_selected; selectedPackages=${selectedPackages.size}; allOtherApps=VPN")
+                            "mode=bypass_selected; selectedPackages=${validSelectedPackages.size}; allOtherApps=VPN")
                     }
                     SPLIT_VPN_SELECTED -> {
-                        check(selectedPackages.isNotEmpty()) {
-                            "Для режима «Только выбранные приложения через VPN» выбери хотя бы одно приложение."
+                        check(validSelectedPackages.isNotEmpty()) {
+                            "Для режима «Только выбранные приложения через VPN» выбери хотя бы одно установленное приложение."
                         }
-                        selectedPackages.forEach { builder.addAllowedApplication(it) }
+                        validSelectedPackages.forEach { builder.addAllowedApplication(it) }
                         DiagnosticLog.append(this, "SPLIT_POLICY",
-                            "mode=vpn_selected; selectedPackages=${selectedPackages.size}; allOtherApps=direct")
+                            "mode=vpn_selected; selectedPackages=${validSelectedPackages.size}; allOtherApps=direct")
                     }
                     else -> DiagnosticLog.append(this, "SPLIT_POLICY", "mode=off; allApps=VPN")
                 }
