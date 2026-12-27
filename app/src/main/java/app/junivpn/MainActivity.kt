@@ -759,8 +759,27 @@ class MainActivity : Activity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
+                        setPadding((10 * density).toInt(), (8 * density).toInt(),
+                            (10 * density).toInt(), (8 * density).toInt())
                     }
+                    fun updateSelectionVisual() {
+                        row.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(if (selectedPackages.contains(packageId)) Color.rgb(34, 48, 65) else Color.TRANSPARENT)
+                            cornerRadius = 10 * density
+                            if (selectedPackages.contains(packageId)) {
+                                setStroke((1.5f * density).toInt(), Color.rgb(112, 165, 235))
+                            }
+                        }
+                    }
+                    fun toggleSelection() {
+                        if (!selectedPackages.add(packageId)) selectedPackages.remove(packageId)
+                        preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
+                        updateSelectionVisual()
+                    }
+                    updateSelectionVisual()
+                    row.isClickable = true
+                    row.isFocusable = true
+                    row.setOnClickListener { toggleSelection() }
                     row.addView(android.widget.ImageView(this).apply {
                         if (icon != null) setImageDrawable(icon)
                         else setImageResource(android.R.drawable.sym_def_app_icon)
@@ -781,13 +800,11 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(133, 147, 168))
                     }, matchWrap())
                     row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    row.addView(CheckBox(this).apply {
-                        isChecked = selectedPackages.contains(packageId)
-                        setOnCheckedChangeListener { _, checked ->
-                            if (checked) selectedPackages.add(packageId) else selectedPackages.remove(packageId)
-                            preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
-                        }
-                    })
+                    row.contentDescription = if (selectedPackages.contains(packageId)) {
+                        "$label, выбрано"
+                    } else {
+                        "$label, не выбрано"
+                    }
                     list.addView(row, matchWrap())
                     if (index < apps.lastIndex) {
                         list.addView(View(this).apply {
