@@ -1235,7 +1235,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((16 * density).toInt(), (20 * density).toInt(),
-                (16 * density).toInt(), (20 * density).toInt())
+                (16 * density).toInt(), (4 * density).toInt())
         }
         val headerTitle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1243,7 +1243,7 @@ class MainActivity : Activity() {
         }
         headerTitle.addView(TextView(this).apply {
             text = "Профиль"
-            textSize = 19f
+            textSize = 17f
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (isDefault) {
@@ -1256,9 +1256,10 @@ class MainActivity : Activity() {
         header.addView(headerTitle, matchWrap())
         header.addView(TextView(this).apply {
             text = profile.name
-            textSize = 25f
+            textSize = 28f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            setPadding(0, (5 * density).toInt(), 0, (5 * density).toInt())
+            setPadding(0, (2 * density).toInt(), 0, 0)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, matchWrap())
