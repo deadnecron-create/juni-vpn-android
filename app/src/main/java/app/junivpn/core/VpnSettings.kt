@@ -6,7 +6,7 @@ data class VpnSettings(
     val connectivityUrl: String = DEFAULT_CONNECTIVITY_URL,
     val dnsOverride: String = "",
     val diagnosticsEnabled: Boolean = false,
-    val ipv6Enabled: Boolean = true
+    val ipv6Enabled: Boolean = false
 ) {
     companion object {
         const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
@@ -21,7 +21,7 @@ class VpnSettingsStore(context: Context) {
             ?.takeIf(String::isNotBlank) ?: VpnSettings.DEFAULT_CONNECTIVITY_URL,
         dnsOverride = prefs.getString(KEY_DNS, "").orEmpty(),
         diagnosticsEnabled = prefs.getBoolean(KEY_LOGS, false),
-        ipv6Enabled = prefs.getBoolean(KEY_IPV6, true)
+        ipv6Enabled = prefs.getBoolean(KEY_IPV6, false)
     )
 
     fun write(settings: VpnSettings) {
