@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private var profileStorageAvailable = true
 
     private lateinit var status: TextView
+    private lateinit var splitStatus: TextView
     private lateinit var configInput: EditText
     private lateinit var vlessPanel: LinearLayout
     private lateinit var connectButton: Button
@@ -117,9 +118,16 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(Color.rgb(160, 174, 195))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 12)
+            setPadding(0, 10, 0, 4)
         }
         page.addView(status, matchWrap())
+        splitStatus = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 12)
+        }
+        page.addView(splitStatus, matchWrap())
+        updateSplitStatusIndicator()
         vlessPanel = createVlessPanel()
         page.addView(vlessPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -513,6 +521,7 @@ class MainActivity : Activity() {
                 .putString(KEY_SPLIT_MODE, selected)
                 .putString(KEY_SPLIT_LAST_MODE, selected)
                 .apply()
+            updateSplitStatusIndicator()
             if (vpnState == JuniVpnService.STATE_CONNECTED) {
                 Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
             }
@@ -740,6 +749,24 @@ class MainActivity : Activity() {
     private fun currentSplitMode(): String =
         preferences.getString(KEY_SPLIT_MODE, SPLIT_VPN_SELECTED) ?: SPLIT_VPN_SELECTED
 
+    private fun updateSplitStatusIndicator() {
+        if (!::splitStatus.isInitialized) return
+        when (currentSplitMode()) {
+            SPLIT_VPN_SELECTED -> {
+                splitStatus.text = "Раздельный VPN вкл. для выбранных приложений"
+                splitStatus.setTextColor(Color.rgb(110, 210, 150))
+            }
+            SPLIT_BYPASS_SELECTED -> {
+                splitStatus.text = "Раздельный VPN выкл. для выбранных приложений"
+                splitStatus.setTextColor(Color.rgb(110, 210, 150))
+            }
+            else -> {
+                splitStatus.text = "Раздельный VPN выкл."
+                splitStatus.setTextColor(Color.rgb(255, 190, 90))
+            }
+        }
+    }
+
     private fun setSplitEnabled(enabled: Boolean) {
         val editor = preferences.edit()
         if (enabled) {
@@ -756,6 +783,7 @@ class MainActivity : Activity() {
             editor.putString(KEY_SPLIT_MODE, SPLIT_OFF)
         }
         editor.apply()
+        updateSplitStatusIndicator()
         if (vpnState == JuniVpnService.STATE_CONNECTED) {
             Toast.makeText(
                 this,
@@ -799,6 +827,7 @@ class MainActivity : Activity() {
                 .putString(KEY_SPLIT_MODE, selected)
                 .putString(KEY_SPLIT_LAST_MODE, selected)
                 .apply()
+            updateSplitStatusIndicator()
             if (vpnState == JuniVpnService.STATE_CONNECTED) {
                 Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
             }
@@ -1265,6 +1294,7 @@ class MainActivity : Activity() {
 
     private fun applyVpnState(state: String, message: String) {
         vpnState = state
+        updateSplitStatusIndicator()
         status.text = message
         status.setTextColor(
             if (state == JuniVpnService.STATE_ERROR) Color.rgb(255, 110, 110)
