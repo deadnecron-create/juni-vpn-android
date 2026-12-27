@@ -84,6 +84,18 @@ internal object SplitTunnelApps {
         return defaultAppsFor(mode)
     }
 
+    fun saveSelection(preferences: SharedPreferences, mode: String, selected: Set<String>) {
+        val userKey = userKeyFor(mode)
+        val isFirstUserSnapshot = !preferences.contains(userKey)
+        val editor = preferences.edit().putStringSet(userKey, selected.toSet())
+        // The initial defaults were already visible in the picker; don't prompt the user
+        // to re-add apps they deliberately unchecked during their first customization.
+        if (isFirstUserSnapshot) {
+            editor.putInt(reviewedRevisionKeyFor(mode), revisionFor(mode))
+        }
+        editor.apply()
+    }
+
     fun pendingDefaultAdditions(preferences: SharedPreferences, mode: String): Set<String> {
         val userKey = userKeyFor(mode)
         if (!preferences.contains(userKey)) return emptySet()
