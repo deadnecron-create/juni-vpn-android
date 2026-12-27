@@ -759,6 +759,8 @@ class MainActivity : Activity() {
                     hint = "Поиск приложений"
                     textSize = 14f
                     setSingleLine(true)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
                     setTextColor(Color.WHITE)
                     setHintTextColor(Color.rgb(133, 147, 168))
                     setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
@@ -771,6 +773,14 @@ class MainActivity : Activity() {
                     isFocusable = true
                     isFocusableInTouchMode = true
                     showSoftInputOnFocus = true
+                    setOnClickListener {
+                        requestFocus()
+                        post {
+                            (getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                                as android.view.inputmethod.InputMethodManager)
+                                .showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }
                 }
                 pickerContent.addView(search, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
