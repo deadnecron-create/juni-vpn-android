@@ -53,6 +53,15 @@ internal object SplitTunnelApps {
         "ru.rgs.lk",
         "com.octopod.russianpost.client.android",
         "ru.sbcs.store",
+        "ru.winelab",
+        "ru.myspar",
+        "ru.myauchan.droid",
+        "uk.com.yumapos.myasoibulki.customer",
+        "ru.perekrestok.app",
+        "com.teremok.keys",
+        "ru.mobile.paprika",
+        "ru.leroymerlin.mobile",
+        "com.johnjolie",
         // Public services and government apps
         "ru.rostel", "ru.sigma.gisgkh", "ru.gosuslugi.auto", "ru.gosuslugi.goskey",
         "ru.gosuslugi.culture", "ru.gosuslugi.pos", "ru.gosuslugi.pos.executor",
@@ -74,7 +83,9 @@ internal object SplitTunnelApps {
         "com.lovense.wear",                // Lovense Remote
         "com.google.android.youtube",      // YouTube
         "org.telegram.messenger",          // Telegram
-        "com.instagram.android",           // Instagram
+        "com.instagram.android",
+        "com.snapchat.android",
+        "com.whatsapp",           // Instagram
         "com.oculus.twilight",             // Meta Horizon
         "com.bshg.homeconnect.android.release"     // Bosch Home Connect
     )
