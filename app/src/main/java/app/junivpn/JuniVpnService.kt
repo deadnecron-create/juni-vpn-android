@@ -88,7 +88,9 @@ class JuniVpnService : VpnService() {
 
         val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
         val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
-        val selectedPackages = splitPreferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet()) ?: emptySet()
+        val selectedPackages = if (splitMode == SPLIT_BYPASS_SELECTED || splitMode == SPLIT_VPN_SELECTED)
+            SplitTunnelApps.getSelection(splitPreferences, splitMode)
+        else emptySet()
         val validSelectedPackages = selectedPackages.filter { selectedPackage ->
             if (selectedPackage == packageName) return@filter false
             runCatching {
@@ -97,11 +99,8 @@ class JuniVpnService : VpnService() {
         }
         val ignoredPackages = selectedPackages.size - validSelectedPackages.size
         if (ignoredPackages > 0) {
-            splitPreferences.edit()
-                .putStringSet(KEY_SPLIT_PACKAGES, validSelectedPackages.toSet())
-                .apply()
             DiagnosticLog.append(this, "SPLIT_POLICY",
-                "Removed $ignoredPackages stale or self package entries from selection")
+                "Ignored $ignoredPackages stale or self package entries without modifying the saved selection")
         }
         if (splitMode == SPLIT_VPN_SELECTED && validSelectedPackages.isEmpty()) {
             finishWithError("Для режима «Только выбранные приложения через VPN» выбери хотя бы одно установленное приложение.")
@@ -506,7 +505,6 @@ class JuniVpnService : VpnService() {
         private const val KEY_DNS_OVERRIDE = "dns_override"
         private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         private const val KEY_SPLIT_MODE = "split_tunnel_mode"
-        private const val KEY_SPLIT_PACKAGES = "split_tunnel_packages"
         private const val SPLIT_OFF = "off"
         private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
         private const val SPLIT_VPN_SELECTED = "vpn_selected"
