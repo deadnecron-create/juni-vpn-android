@@ -662,7 +662,7 @@ class MainActivity : Activity() {
 
         val scrollContent = android.widget.ScrollView(this).apply {
             isFillViewport = true
-            addView(content, android.widget.ScrollView.LayoutParams(
+            addView(content, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
