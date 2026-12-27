@@ -77,7 +77,8 @@ internal object SplitTunnelApps {
     )
 
     val DEFAULT_VPN_APPS: Set<String> = setOf(
-        "ai.suno.android",                 // Suno
+        "ai.suno.android",                 // Suno legacy package
+        "com.suno.android",                // Suno
         "com.openai.chatgpt",              // ChatGPT
         "com.google.android.apps.bard",    // Gemini
         "com.lovense.wear",                // Lovense Remote
