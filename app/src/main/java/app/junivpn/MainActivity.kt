@@ -382,6 +382,29 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun showStyledDialog(dialog: android.app.AlertDialog) {
+        dialog.show()
+        val density = resources.displayMetrics.density
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(37, 44, 56))
+                cornerRadius = 22 * density
+            })
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        listOf(
+            android.app.AlertDialog.BUTTON_POSITIVE,
+            android.app.AlertDialog.BUTTON_NEGATIVE,
+            android.app.AlertDialog.BUTTON_NEUTRAL
+        ).forEach { which ->
+            dialog.getButton(which)?.setTextColor(Color.rgb(126, 181, 255))
+        }
+    }
+
     private fun showSettingsDialog() {
         val density = resources.displayMetrics.density
         val content = LinearLayout(this).apply {
@@ -562,7 +585,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun currentSplitMode(): String =
@@ -657,7 +680,7 @@ class MainActivity : Activity() {
                 showApplicationPicker()
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun showApplicationPicker() {
@@ -693,7 +716,7 @@ class MainActivity : Activity() {
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
         }
-        dialog.show()
+        showStyledDialog(dialog)
 
         Thread({
             val installed = runCatching {
@@ -1005,7 +1028,7 @@ class MainActivity : Activity() {
                 saveNewProfile(input.text.toString()) { dialog.dismiss() }
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun saveNewProfile(raw: String, afterSave: (() -> Unit)? = null) {
@@ -1078,12 +1101,12 @@ class MainActivity : Activity() {
         }
         headerTitle.addView(TextView(this).apply {
             text = "Профиль"
-            textSize = 23f
+            textSize = 19f
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (isDefault) {
             headerTitle.addView(android.widget.ImageView(this).apply {
-                setImageResource(android.R.drawable.checkbox_on_background)
+                setImageResource(R.drawable.ic_profile_default)
                 setColorFilter(Color.rgb(126, 181, 255))
                 contentDescription = "Профиль по умолчанию"
             }, LinearLayout.LayoutParams((30 * density).toInt(), (30 * density).toInt()))
@@ -1091,17 +1114,17 @@ class MainActivity : Activity() {
         header.addView(headerTitle, matchWrap())
         header.addView(TextView(this).apply {
             text = profile.name
-            textSize = 27f
+            textSize = 25f
             setTextColor(Color.WHITE)
-            setPadding(0, (18 * density).toInt(), 0, (10 * density).toInt())
+            setPadding(0, (5 * density).toInt(), 0, (5 * density).toInt())
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, matchWrap())
         content.addView(header, matchWrap())
 
         // The agreed header separator is a pair of parallel rules.
-        divider(bottomMarginDp = 3)
-        divider(bottomMarginDp = 10)
+        divider(bottomMarginDp = 2)
+        divider(bottomMarginDp = 4)
 
         fun action(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
             val item = LinearLayout(this).apply {
@@ -1137,7 +1160,7 @@ class MainActivity : Activity() {
 
         val dialog = android.app.AlertDialog.Builder(this).setView(content).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.show()
+        showStyledDialog(dialog)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
@@ -1178,7 +1201,7 @@ class MainActivity : Activity() {
                 updateProfileConfig(profile, input.text.toString()) { dialog.dismiss() }
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun updateProfileConfig(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
