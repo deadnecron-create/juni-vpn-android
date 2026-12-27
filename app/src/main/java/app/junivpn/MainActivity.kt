@@ -659,8 +659,14 @@ class MainActivity : Activity() {
         addSwitchRow("Диагностические логи", toggle = logsSwitch)
         addSectionDivider(content, topSpaceDp = 4)
 
+        val scrollContent = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(content, android.widget.ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setView(content)
+            .setView(scrollContent)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
             .create()
