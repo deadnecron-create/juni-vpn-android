@@ -1308,7 +1308,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
             addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (280 * resources.displayMetrics.density).toInt()))
             addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
-            addView(makeButton("ВОССТАНОВИТЬ ИЗ РЕЗЕРВНОЙ КОПИИ").apply {
+            addView(makeButton("ИМПОРТ ПРОФИЛЯ...").apply {
                 setOnClickListener { dialogRestoreProfileBackup() }
             }, buttonParams())
         }
@@ -1488,6 +1488,15 @@ class MainActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+            // Open the app's conventional backup folder first. If it is missing or empty,
+            // the system picker still lets the user browse to another location.
+            putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents",
+                    "primary:Download/JuniVPN"
+                )
+            )
         }
         startActivityForResult(intent, profileRestoreRequest)
     }
