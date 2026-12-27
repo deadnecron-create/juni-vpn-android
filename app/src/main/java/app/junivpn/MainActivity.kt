@@ -775,6 +775,9 @@ class MainActivity : Activity() {
                         if (!selectedPackages.add(packageId)) selectedPackages.remove(packageId)
                         preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
                         updateSelectionVisual()
+                        selectedMark.text = if (selectedPackages.contains(packageId)) "✓" else ""
+                        selectedMark.contentDescription = if (selectedPackages.contains(packageId)) "Выбрано" else "Не выбрано"
+                        row.contentDescription = if (selectedPackages.contains(packageId)) "$label, выбрано" else "$label, не выбрано"
                     }
                     updateSelectionVisual()
                     row.isClickable = true
@@ -800,6 +803,14 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(133, 147, 168))
                     }, matchWrap())
                     row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    val selectedMark = TextView(this).apply {
+                        text = if (selectedPackages.contains(packageId)) "✓" else ""
+                        textSize = 23f
+                        setTextColor(Color.rgb(126, 181, 255))
+                        gravity = Gravity.CENTER
+                        contentDescription = if (selectedPackages.contains(packageId)) "Выбрано" else "Не выбрано"
+                    }
+                    row.addView(selectedMark, LinearLayout.LayoutParams((34 * density).toInt(), (42 * density).toInt()))
                     row.contentDescription = if (selectedPackages.contains(packageId)) {
                         "$label, выбрано"
                     } else {
