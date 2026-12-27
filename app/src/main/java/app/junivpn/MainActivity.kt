@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private val notificationPermissionRequest = 4108
     private var pendingProfileJson: String? = null
     private var pendingBackupProfile: VlessProfile? = null
+    private var pendingArchiveJson: String? = null
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val settingsStore by lazy { VpnSettingsStore(this) }
     private val profileStore by lazy { EncryptedProfileStore(this) }
@@ -668,6 +669,12 @@ class MainActivity : Activity() {
         addSectionDivider(content)
         addSwitchRow("Диагностические логи", toggle = logsSwitch)
         addSectionDivider(content, topSpaceDp = 4)
+        content.addView(makeButton("РЕЗЕРВНАЯ КОПИЯ ВСЕХ ПРОФИЛЕЙ").apply {
+            setOnClickListener { createProfilesArchiveBackup() }
+        }, buttonParams())
+        content.addView(makeButton("ИМПОРТ АРХИВА ПРОФИЛЕЙ").apply {
+            setOnClickListener { importProfilesArchive() }
+        }, buttonParams())
 
         val scrollContent = android.widget.ScrollView(this).apply {
             isFillViewport = true
@@ -759,10 +766,10 @@ class MainActivity : Activity() {
     }
 
     private fun showSplitTunnelingDialog() {
-        val values = arrayOf(SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
+        val values = arrayOf(SPLIT_VPN_SELECTED, SPLIT_BYPASS_SELECTED)
         val labels = arrayOf(
-            "Все через VPN, кроме выбранных",
-            "Только выбранные приложения через VPN"
+            "Только выбранные приложения через VPN",
+            "Все через VPN, кроме выбранных"
         )
         val activeMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
         val density = resources.displayMetrics.density
