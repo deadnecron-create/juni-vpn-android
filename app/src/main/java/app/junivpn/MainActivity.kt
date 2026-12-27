@@ -905,15 +905,21 @@ class MainActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, maxHeight
                 ))
                 contentContainer.requestLayout()
-                dialog.window?.setSoftInputMode(
-                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
-                        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                )
+                dialog.window?.apply {
+                    // The dialog was initially shown with a loading view, before the EditText existed.
+                    // Clear this flag so the late-added editor is allowed to connect to the IME.
+                    clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+                    setSoftInputMode(
+                        android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    )
+                }
                 search.requestFocus()
                 search.post {
+                    search.requestFocus()
                     val inputMethodManager = getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
                         as android.view.inputmethod.InputMethodManager
-                    inputMethodManager.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    inputMethodManager.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
                 }
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
