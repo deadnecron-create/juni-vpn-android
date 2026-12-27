@@ -751,10 +751,45 @@ class MainActivity : Activity() {
                 }
                 val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())
                     ?.toMutableSet() ?: mutableSetOf()
+                val pickerContent = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
+                }
+                val search = EditText(this).apply {
+                    hint = "Поиск приложений"
+                    textSize = 14f
+                    singleLine = true
+                    setTextColor(Color.WHITE)
+                    setHintTextColor(Color.rgb(133, 147, 168))
+                    setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.rgb(30, 37, 49))
+                        cornerRadius = 10 * density
+                        setStroke((1 * density).toInt(), Color.rgb(76, 89, 106))
+                    }
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                }
+                pickerContent.addView(search, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+                fun addHeaderDivider(bottomMarginDp: Int) {
+                    pickerContent.addView(View(this).apply {
+                        setBackgroundColor(Color.rgb(76, 89, 106))
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
+                    ).apply {
+                        topMargin = (10 * density).toInt()
+                        bottomMargin = (bottomMarginDp * density).toInt()
+                    })
+                }
+                addHeaderDivider(2)
+                addHeaderDivider(8)
+
                 val list = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding((20 * density).toInt(), (4 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
+                    setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
                 }
+                val searchableRows = mutableListOf<Pair<String, View>>()
                 apps.forEachIndexed { index, (packageId, label, icon) ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -817,25 +852,43 @@ class MainActivity : Activity() {
                     } else {
                         "$label, не выбрано"
                     }
-                    list.addView(row, matchWrap())
-                    if (index < apps.lastIndex) {
-                        list.addView(View(this).apply {
-                            setBackgroundColor(Color.rgb(67, 78, 94))
-                        }, LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
-                        ).apply {
-                            leftMargin = (48 * density).toInt()
-                            rightMargin = (8 * density).toInt()
-                        })
+                    val rowContainer = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(row, matchWrap())
+                        if (index < apps.lastIndex) {
+                            addView(View(this@MainActivity).apply {
+                                setBackgroundColor(Color.rgb(67, 78, 94))
+                            }, LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
+                            ).apply {
+                                leftMargin = (48 * density).toInt()
+                                rightMargin = (8 * density).toInt()
+                            })
+                        }
                     }
+                    list.addView(rowContainer, matchWrap())
+                    searchableRows.add("$label $packageId" to rowContainer)
                 }
                 val scroll = ScrollView(this).apply {
                     isFillViewport = true
                     addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
+                pickerContent.addView(scroll, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ))
+                search.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                        val query = text?.toString()?.trim()?.lowercase(java.util.Locale.getDefault()).orEmpty()
+                        searchableRows.forEach { (searchText, view) ->
+                            view.visibility = if (searchText.lowercase(java.util.Locale.getDefault()).contains(query)) View.VISIBLE else View.GONE
+                        }
+                    }
+                    override fun afterTextChanged(editable: android.text.Editable?) = Unit
+                })
                 contentContainer.removeAllViews()
                 val maxHeight = (resources.displayMetrics.heightPixels * 0.65f).toInt()
-                contentContainer.addView(scroll, android.widget.FrameLayout.LayoutParams(
+                contentContainer.addView(pickerContent, android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, maxHeight
                 ))
                 contentContainer.requestLayout()
