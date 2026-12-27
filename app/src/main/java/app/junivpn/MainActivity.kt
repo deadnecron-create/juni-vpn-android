@@ -1482,7 +1482,7 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
     }
     private fun createProfileBackup(profile: VlessProfile) {
-        val fileName = "JuniVPN-" + profile.name.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".jvpn"
+        val fileName = "JuniVPN-" + profile.name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_") + ".jvpn"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var backupUri: android.net.Uri? = null
             runCatching {
