@@ -22,7 +22,7 @@ internal object SplitTunnelApps {
     // Russian services: defaults are applied only when the corresponding app is installed.
     val DEFAULT_BYPASS_APPS: Set<String> = setOf(
         // Yandex ecosystem
-        "ru.yandex.searchplugin", "ru.yandex.yandexmaps", "ru.yandex.mail",
+        "ru.yandex.searchplugin", "ru.yandex.yandexmaps", "ru.yandex.mail", "com.yandex.browser",
         "ru.yandex.disk", "ru.yandex.music", "ru.yandex.translate",
         "ru.yandex.weatherplugin", "ru.yandex.taxi", "ru.yandex.market",
         "ru.yandex.metro", "ru.yandex.traffic", "ru.yandex.zen",
@@ -33,8 +33,8 @@ internal object SplitTunnelApps {
         "ru.sovcomcard.halva.v2",
         // Russian services and platforms
         "com.logistic.sdek", "ru.auto.ara", "ru.hh.android", "ru.dns.shop.android",
-        "ru.mail.mailapp", "com.vkontakte.android", "ru.vk.im", "ru.ok.android",
-        "ru.vk.store", "ru.rutube.app"
+        "ru.mail.mailapp", "com.vkontakte.android", "com.vk.im", "com.uma.musicvk",
+        "com.vk.clips", "com.vk.vkvideo", "ru.ok.android", "ru.vk.store", "ru.rutube.app"
     )
 
     val DEFAULT_VPN_APPS: Set<String> = setOf(
@@ -46,7 +46,7 @@ internal object SplitTunnelApps {
         "org.telegram.messenger",          // Telegram
         "com.instagram.android",           // Instagram
         "com.oculus.twilight",             // Meta Horizon
-        "com.bshg.homeconnect.android"     // Bosch Home Connect
+        "com.bshg.homeconnect.android.release"     // Bosch Home Connect
     )
 
     fun userKeyFor(mode: String): String = when (mode) {
