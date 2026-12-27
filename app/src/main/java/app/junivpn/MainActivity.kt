@@ -1669,7 +1669,7 @@ class MainActivity : Activity() {
                     duplicates++
                     continue
                 }
-                val name = item.optString("name").trim().ifBlank {
+                val name = item?.optString("name").orEmpty().trim().ifBlank {
                     runCatching { suggestedProfileName(validConfig) }.getOrDefault("Импортированный профиль")
                 }
                 imported.add(VlessProfile(java.util.UUID.randomUUID().toString(), name, validConfig))
@@ -1680,6 +1680,8 @@ class MainActivity : Activity() {
                 if (!persistProfiles(previousProfiles)) return
                 if (preferences.getString(KEY_DEFAULT_PROFILE, null) == null) {
                     preferences.edit().putString(KEY_DEFAULT_PROFILE, imported.first().id).apply()
+                    selectedProfileId = imported.first().id
+                    renderProfiles()
                 }
             }
             Toast.makeText(
