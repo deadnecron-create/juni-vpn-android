@@ -195,31 +195,68 @@ class MainActivity : Activity() {
                 text = "СОХРАНЁННЫЕ ПРОФИЛИ"; textSize = 10f; setTextColor(Color.rgb(133, 147, 168))
             }, matchWrap())
             profileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            profiles.forEach { profile ->
+            profiles.forEachIndexed { index, profile ->
+                val isDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
                 val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    setPadding(8, 2, 4, 2)
-                    setBackgroundColor(if (profile.id == selectedProfileId) Color.rgb(34, 48, 65) else Color.rgb(20, 26, 36))
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 5, 0, 5)
                 }
-                val name = TextView(this).apply {
-                    text = profile.name; textSize = 13f; setTextColor(Color.WHITE); setPadding(8, 8, 8, 8)
-                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                val profileFrame = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((12 * resources.displayMetrics.density).toInt(), 0,
+                        (12 * resources.displayMetrics.density).toInt(), 0)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isDefault) Color.rgb(34, 48, 65) else Color.rgb(20, 26, 36))
+                        cornerRadius = 10 * resources.displayMetrics.density
+                        if (isDefault) setStroke((1.5f * resources.displayMetrics.density).toInt(), Color.rgb(112, 165, 235))
+                    }
+                    isClickable = true
+                    isFocusable = true
                     setOnClickListener { selectProfile(profile.id) }
                     setOnLongClickListener { showProfileActions(profile); true }
                 }
-                row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                val defaultCheck = CheckBox(this).apply {
-                    text = "По умолчанию"; textSize = 10f; setTextColor(Color.rgb(190, 201, 216))
-                    isChecked = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) preferences.edit().putString(KEY_DEFAULT_PROFILE, profile.id).apply()
-                        else if (preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id) preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
-                        renderProfiles()
-                    }
+                val name = TextView(this).apply {
+                    text = profile.name
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0,
+                        (14 * resources.displayMetrics.density).toInt())
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    isClickable = false
+                    isLongClickable = false
                 }
-                row.addView(defaultCheck); row.setOnClickListener { selectProfile(profile.id) }
+                profileFrame.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (isDefault) {
+                    profileFrame.addView(TextView(this).apply {
+                        text = "✓"
+                        textSize = 22f
+                        setTextColor(Color.rgb(126, 181, 255))
+                        gravity = Gravity.CENTER
+                        contentDescription = "Профиль по умолчанию"
+                    }, LinearLayout.LayoutParams((30 * resources.displayMetrics.density).toInt(),
+                        ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                row.addView(profileFrame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(ImageButton(this).apply {
+                    setImageResource(android.R.drawable.ic_menu_more)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER
+                    setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = "Действия с профилем"
+                    setPadding((8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(),
+                        (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
+                    setOnClickListener { showProfileActions(profile) }
+                }, LinearLayout.LayoutParams((48 * resources.displayMetrics.density).toInt(),
+                    (48 * resources.displayMetrics.density).toInt()))
                 row.setOnLongClickListener { showProfileActions(profile); true }
                 profileList.addView(row, matchWrap())
+                if (index < profiles.lastIndex) {
+                    profileList.addView(View(this).apply { setBackgroundColor(Color.rgb(67, 78, 94)) },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            (1 * resources.displayMetrics.density).toInt()))
+                }
             }
             val rowHeight = (56 * resources.displayMetrics.density).toInt()
             val profileScroll = ScrollView(this).apply {
@@ -345,6 +382,29 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun showStyledDialog(dialog: android.app.AlertDialog) {
+        dialog.show()
+        val density = resources.displayMetrics.density
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(37, 44, 56))
+                cornerRadius = 22 * density
+            })
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        listOf(
+            android.app.AlertDialog.BUTTON_POSITIVE,
+            android.app.AlertDialog.BUTTON_NEGATIVE,
+            android.app.AlertDialog.BUTTON_NEUTRAL
+        ).forEach { which ->
+            dialog.getButton(which)?.setTextColor(Color.rgb(126, 181, 255))
+        }
+    }
+
     private fun showSettingsDialog() {
         val density = resources.displayMetrics.density
         val content = LinearLayout(this).apply {
@@ -382,11 +442,11 @@ class MainActivity : Activity() {
             setOnClickListener { showAdvancedSettingsDialog() }
         }, buttonParams())
 
-        android.app.AlertDialog.Builder(this)
+        showStyledDialog(android.app.AlertDialog.Builder(this)
             .setTitle("Настройки")
             .setView(content)
             .setPositiveButton("ЗАКРЫТЬ", null)
-            .show()
+            .create())
     }
 
     private fun showAdvancedSettingsDialog() {
@@ -525,7 +585,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun currentSplitMode(): String =
@@ -620,7 +680,7 @@ class MainActivity : Activity() {
                 showApplicationPicker()
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun showApplicationPicker() {
@@ -656,7 +716,7 @@ class MainActivity : Activity() {
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
         }
-        dialog.show()
+        showStyledDialog(dialog)
 
         Thread({
             val installed = runCatching {
@@ -691,16 +751,87 @@ class MainActivity : Activity() {
                 }
                 val selectedPackages = preferences.getStringSet(KEY_SPLIT_PACKAGES, emptySet())
                     ?.toMutableSet() ?: mutableSetOf()
+                val pickerContent = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
+                }
+                val search = EditText(this).apply {
+                    hint = "Поиск приложений"
+                    textSize = 14f
+                    setSingleLine(true)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+                    setTextColor(Color.WHITE)
+                    setHintTextColor(Color.rgb(133, 147, 168))
+                    setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.rgb(30, 37, 49))
+                        cornerRadius = 10 * density
+                        setStroke((1 * density).toInt(), Color.rgb(76, 89, 106))
+                    }
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    showSoftInputOnFocus = true
+                    setOnClickListener {
+                        requestFocus()
+                        post {
+                            (getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                                as android.view.inputmethod.InputMethodManager)
+                                .showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }
+                }
+                pickerContent.addView(search, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+                fun addHeaderDivider(bottomMarginDp: Int) {
+                    pickerContent.addView(View(this).apply {
+                        setBackgroundColor(Color.rgb(76, 89, 106))
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
+                    ).apply {
+                        topMargin = (10 * density).toInt()
+                        bottomMargin = (bottomMarginDp * density).toInt()
+                    })
+                }
+                addHeaderDivider(2)
+                addHeaderDivider(8)
+
                 val list = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding((20 * density).toInt(), (4 * density).toInt(), (20 * density).toInt(), (4 * density).toInt())
+                    setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
                 }
+                val searchableRows = mutableListOf<Pair<String, View>>()
                 apps.forEachIndexed { index, (packageId, label, icon) ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
+                        setPadding((10 * density).toInt(), (8 * density).toInt(),
+                            (10 * density).toInt(), (8 * density).toInt())
                     }
+                    lateinit var selectedMark: TextView
+                    fun updateSelectionVisual() {
+                        row.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(if (selectedPackages.contains(packageId)) Color.rgb(34, 48, 65) else Color.TRANSPARENT)
+                            cornerRadius = 10 * density
+                            if (selectedPackages.contains(packageId)) {
+                                setStroke((1.5f * density).toInt(), Color.rgb(112, 165, 235))
+                            }
+                        }
+                    }
+                    fun toggleSelection() {
+                        if (!selectedPackages.add(packageId)) selectedPackages.remove(packageId)
+                        preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
+                        updateSelectionVisual()
+                        selectedMark.text = if (selectedPackages.contains(packageId)) "✓" else ""
+                        selectedMark.contentDescription = if (selectedPackages.contains(packageId)) "Выбрано" else "Не выбрано"
+                        row.contentDescription = if (selectedPackages.contains(packageId)) "$label, выбрано" else "$label, не выбрано"
+                    }
+                    updateSelectionVisual()
+                    row.isClickable = true
+                    row.isFocusable = true
+                    row.setOnClickListener { toggleSelection() }
                     row.addView(android.widget.ImageView(this).apply {
                         if (icon != null) setImageDrawable(icon)
                         else setImageResource(android.R.drawable.sym_def_app_icon)
@@ -721,35 +852,75 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(133, 147, 168))
                     }, matchWrap())
                     row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    row.addView(CheckBox(this).apply {
-                        isChecked = selectedPackages.contains(packageId)
-                        setOnCheckedChangeListener { _, checked ->
-                            if (checked) selectedPackages.add(packageId) else selectedPackages.remove(packageId)
-                            preferences.edit().putStringSet(KEY_SPLIT_PACKAGES, selectedPackages.toSet()).apply()
-                        }
-                    })
-                    list.addView(row, matchWrap())
-                    if (index < apps.lastIndex) {
-                        list.addView(View(this).apply {
-                            setBackgroundColor(Color.rgb(67, 78, 94))
-                        }, LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
-                        ).apply {
-                            leftMargin = (48 * density).toInt()
-                            rightMargin = (8 * density).toInt()
-                        })
+                    selectedMark = TextView(this).apply {
+                        text = if (selectedPackages.contains(packageId)) "✓" else ""
+                        textSize = 23f
+                        setTextColor(Color.rgb(126, 181, 255))
+                        gravity = Gravity.CENTER
+                        contentDescription = if (selectedPackages.contains(packageId)) "Выбрано" else "Не выбрано"
                     }
+                    row.addView(selectedMark, LinearLayout.LayoutParams((34 * density).toInt(), (42 * density).toInt()))
+                    row.contentDescription = if (selectedPackages.contains(packageId)) {
+                        "$label, выбрано"
+                    } else {
+                        "$label, не выбрано"
+                    }
+                    val rowContainer = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(row, matchWrap())
+                        if (index < apps.lastIndex) {
+                            addView(View(this@MainActivity).apply {
+                                setBackgroundColor(Color.rgb(67, 78, 94))
+                            }, LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
+                            ).apply {
+                                leftMargin = (48 * density).toInt()
+                                rightMargin = (8 * density).toInt()
+                            })
+                        }
+                    }
+                    list.addView(rowContainer, matchWrap())
+                    searchableRows.add("$label $packageId" to rowContainer)
                 }
                 val scroll = ScrollView(this).apply {
                     isFillViewport = true
                     addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
+                pickerContent.addView(scroll, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ))
+                search.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                        val query = text?.toString()?.trim()?.lowercase(java.util.Locale.getDefault()).orEmpty()
+                        searchableRows.forEach { (searchText, view) ->
+                            view.visibility = if (searchText.lowercase(java.util.Locale.getDefault()).contains(query)) View.VISIBLE else View.GONE
+                        }
+                    }
+                    override fun afterTextChanged(editable: android.text.Editable?) = Unit
+                })
                 contentContainer.removeAllViews()
                 val maxHeight = (resources.displayMetrics.heightPixels * 0.65f).toInt()
-                contentContainer.addView(scroll, android.widget.FrameLayout.LayoutParams(
+                contentContainer.addView(pickerContent, android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, maxHeight
                 ))
                 contentContainer.requestLayout()
+                dialog.window?.apply {
+                    // The dialog was initially shown with a loading view, before the EditText existed.
+                    // Clear this flag so the late-added editor is allowed to connect to the IME.
+                    clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+                    setSoftInputMode(
+                        android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    )
+                }
+                search.requestFocus()
+                search.post {
+                    search.requestFocus()
+                    val inputMethodManager = getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                        as android.view.inputmethod.InputMethodManager
+                    inputMethodManager.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+                }
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     if (vpnState == JuniVpnService.STATE_CONNECTED) {
@@ -824,7 +995,7 @@ class MainActivity : Activity() {
                     startActivity(settingsIntent)
                 }
                 .setNegativeButton("ПОЗЖЕ", null)
-                .show()
+                .create().also { showStyledDialog(it) }
         }
     }
 
@@ -948,7 +1119,9 @@ class MainActivity : Activity() {
 
     private fun selectProfile(id: String) {
         if (profiles.none { it.id == id }) return
-        selectedProfileId = id; renderProfiles()
+        selectedProfileId = id
+        preferences.edit().putString(KEY_DEFAULT_PROFILE, id).apply()
+        renderProfiles()
     }
 
     private fun showAddProfileDialog() {
@@ -966,7 +1139,7 @@ class MainActivity : Activity() {
                 saveNewProfile(input.text.toString()) { dialog.dismiss() }
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun saveNewProfile(raw: String, afterSave: (() -> Unit)? = null) {
@@ -1000,24 +1173,115 @@ class MainActivity : Activity() {
                         profiles.clear(); profiles.addAll(previousProfiles); profileStorageAvailable = false; renderProfiles()
                         Toast.makeText(this, error.message ?: "Не удалось сохранить профиль. Хранилище отключено до перезапуска.", Toast.LENGTH_LONG).show()
                     }
-                }.setNegativeButton("ОТМЕНА", null).show()
+                }.setNegativeButton("ОТМЕНА", null).create().also { showStyledDialog(it) }
         } catch (error: Exception) {
             Toast.makeText(this, "Некорректный профиль: " + (error.message ?: "неизвестная ошибка"), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun showProfileActions(profile: VlessProfile) {
-        android.app.AlertDialog.Builder(this)
-            .setTitle(profile.name)
-            .setItems(arrayOf("Экспорт", "Переименовать", "Редактировать конфигурацию", "Удалить")) { _, which ->
-                when (which) {
-                    0 -> exportProfileBase64(profile)
-                    1 -> renameProfile(profile)
-                    2 -> editProfileConfig(profile)
-                    3 -> deleteProfile(profile)
+        val density = resources.displayMetrics.density
+        val isDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (10 * density).toInt(),
+                (20 * density).toInt(), (10 * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(37, 44, 56))
+                cornerRadius = 22 * density
+            }
+        }
+
+        fun divider(topMarginDp: Int = 0, bottomMarginDp: Int = 0) {
+            content.addView(View(this).apply { setBackgroundColor(Color.rgb(76, 89, 106)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    (1 * density).toInt()).apply {
+                    topMargin = (topMarginDp * density).toInt()
+                    bottomMargin = (bottomMarginDp * density).toInt()
+                })
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * density).toInt(), (20 * density).toInt(),
+                (16 * density).toInt(), (20 * density).toInt())
+        }
+        val headerTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerTitle.addView(TextView(this).apply {
+            text = "Профиль"
+            textSize = 19f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (isDefault) {
+            headerTitle.addView(android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.ic_profile_default)
+                setColorFilter(Color.rgb(126, 181, 255))
+                contentDescription = "Профиль по умолчанию"
+            }, LinearLayout.LayoutParams((30 * density).toInt(), (30 * density).toInt()))
+        }
+        header.addView(headerTitle, matchWrap())
+        header.addView(TextView(this).apply {
+            text = profile.name
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            setPadding(0, (5 * density).toInt(), 0, (5 * density).toInt())
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, matchWrap())
+        content.addView(header, matchWrap())
+
+        // The agreed header separator is a pair of parallel rules.
+        divider(bottomMarginDp = 2)
+        divider(bottomMarginDp = 4)
+
+        lateinit var dialog: android.app.AlertDialog
+
+        fun action(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((18 * density).toInt(), (18 * density).toInt(),
+                    (12 * density).toInt(), (18 * density).toInt())
+                setOnClickListener {
+                    dialog.dismiss()
+                    onClick()
                 }
             }
-            .show()
+            item.addView(android.widget.ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(if (destructive) Color.rgb(226, 126, 126) else Color.rgb(174, 194, 216))
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            }, LinearLayout.LayoutParams((30 * density).toInt(), (30 * density).toInt()))
+            item.addView(TextView(this).apply {
+                text = label
+                textSize = 18f
+                setTextColor(if (destructive) Color.rgb(226, 126, 126) else Color.WHITE)
+                setPadding((18 * density).toInt(), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            content.addView(item, matchWrap())
+        }
+
+        action("Экспорт", android.R.drawable.ic_menu_share) { exportProfileBase64(profile) }
+        divider()
+        action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) { updated -> showProfileActions(updated) } }
+        divider()
+        action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
+        divider()
+        action("Удалить", android.R.drawable.ic_menu_delete, destructive = true) { deleteProfile(profile) }
+
+        dialog = android.app.AlertDialog.Builder(this).setView(content).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        showStyledDialog(dialog)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun exportProfileBase64(profile: VlessProfile) {
@@ -1026,16 +1290,34 @@ class MainActivity : Activity() {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
     }
-    private fun renameProfile(profile: VlessProfile) {
+    private fun renameProfile(profile: VlessProfile, afterRename: ((VlessProfile) -> Unit)? = null) {
         val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
-        android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
-            .setPositiveButton("СОХРАНИТЬ") { _, _ ->
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
+            .setPositiveButton("СОХРАНИТЬ", null)
+            .setNegativeButton("ОТМЕНА", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = input.text.toString().trim()
-                if (name.isNotBlank()) {
-                    val previousProfiles = profiles.toList(); val index = profiles.indexOfFirst { it.id == profile.id }
-                    if (index >= 0) { profiles[index] = profile.copy(name = name); persistProfiles(previousProfiles) }
+                if (name.isBlank()) {
+                    input.error = "Имя профиля не может быть пустым"
+                    return@setOnClickListener
                 }
-            }.setNegativeButton("ОТМЕНА", null).show()
+                val index = profiles.indexOfFirst { it.id == profile.id }
+                if (index < 0) {
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                val previousProfiles = profiles.toList()
+                val updated = profile.copy(name = name)
+                profiles[index] = updated
+                if (persistProfiles(previousProfiles)) {
+                    dialog.dismiss()
+                    afterRename?.invoke(updated)
+                }
+            }
+        }
+        showStyledDialog(dialog)
     }
 
     private fun editProfileConfig(profile: VlessProfile) {
@@ -1053,7 +1335,7 @@ class MainActivity : Activity() {
                 updateProfileConfig(profile, input.text.toString()) { dialog.dismiss() }
             }
         }
-        dialog.show()
+        showStyledDialog(dialog)
     }
 
     private fun updateProfileConfig(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
@@ -1109,7 +1391,7 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton("ОТМЕНА", null)
-            .show()
+            .create().also { showStyledDialog(it) }
     }
 
     private fun canonicalJson(raw: String): String {
