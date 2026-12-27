@@ -6,7 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ContentValues
 import android.net.VpnService
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Build
 import android.graphics.Color
@@ -29,6 +32,8 @@ class MainActivity : Activity() {
     private val vpnPermissionRequest = 4107
     private val notificationPermissionRequest = 4108
     private var pendingProfileJson: String? = null
+    private var pendingBackupProfile: VlessProfile? = null
+    private var pendingArchiveJson: String? = null
     private val preferences by lazy { getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
     private val settingsStore by lazy { VpnSettingsStore(this) }
     private val profileStore by lazy { EncryptedProfileStore(this) }
@@ -38,12 +43,12 @@ class MainActivity : Activity() {
     private var profileStorageAvailable = true
 
     private lateinit var status: TextView
+    private lateinit var splitStatus: TextView
     private lateinit var configInput: EditText
     private lateinit var vlessPanel: LinearLayout
     private lateinit var connectButton: Button
     private lateinit var diagnosticInput: EditText
     private var vpnState: String = JuniVpnService.STATE_DISCONNECTED
-    private var splitToggle: Switch? = null
     private var applicationPickerOpening = false
 
     private val vpnStatusReceiver = object : BroadcastReceiver() {
@@ -113,9 +118,16 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(Color.rgb(160, 174, 195))
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 12)
+            setPadding(0, 10, 0, 4)
         }
         page.addView(status, matchWrap())
+        splitStatus = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 12)
+        }
+        page.addView(splitStatus, matchWrap())
+        updateSplitStatusIndicator()
         vlessPanel = createVlessPanel()
         page.addView(vlessPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -190,6 +202,9 @@ class MainActivity : Activity() {
             vlessPanel.addView(createEditorFrame(configInput), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             vlessPanel.addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(configInput) } }, buttonParams())
             vlessPanel.addView(makeButton("СОХРАНИТЬ ПРОФИЛЬ").apply { setOnClickListener { saveNewProfile(configInput.text.toString()) } }, buttonParams())
+            vlessPanel.addView(makeButton("ИМПОРТ ПРОФИЛЯ").apply {
+                setOnClickListener { dialogRestoreProfileBackup() }
+            }, buttonParams())
         } else {
             vlessPanel.addView(TextView(this).apply {
                 text = "СОХРАНЁННЫЕ ПРОФИЛИ"; textSize = 10f; setTextColor(Color.rgb(133, 147, 168))
@@ -266,10 +281,12 @@ class MainActivity : Activity() {
             vlessPanel.addView(profileScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight * minOf(profiles.size, 3)))
             vlessPanel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply { setOnClickListener { showAddProfileDialog() } }, buttonParams())
         }
-        vlessPanel.addView(connectButton, buttonParams())
+        if (profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED) {
+            vlessPanel.addView(connectButton, buttonParams())
+            connectButton.isEnabled = true
+            connectButton.alpha = 1f
+        }
         if (diagnosticLogsEnabled()) addDiagnosticPanel()
-        connectButton.isEnabled = profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED
-        connectButton.alpha = if (connectButton.isEnabled) 1f else 0.45f
     }
 
 
@@ -407,43 +424,146 @@ class MainActivity : Activity() {
 
     private fun showSettingsDialog() {
         val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 8)
+            setPadding(dp(24), dp(18), dp(24), dp(8))
         }
+
+        content.addView(TextView(this).apply {
+            text = "Настройки"
+            textSize = 27f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(10))
+        }, matchWrap())
+        addSectionDivider(content, double = true)
+
+        val routingSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (currentSplitMode() == SPLIT_OFF) View.GONE else View.VISIBLE
+        }
+
         val splitRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(22), 0, dp(20))
+            isClickable = true
+            isFocusable = true
         }
-        splitRow.addView(TextView(this).apply {
+        val splitLabel = TextView(this).apply {
             text = "Раздельный VPN"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+        }
+        splitRow.addView(splitLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val splitStatus = TextView(this).apply {
             textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+        }
+        fun updateSplitStatus(enabled: Boolean) {
+            splitStatus.text = if (enabled) "Включён" else "Выключен"
+            splitStatus.setTextColor(if (enabled) Color.rgb(45, 205, 143) else Color.rgb(160, 174, 195))
+            splitStatus.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (enabled) Color.rgb(25, 70, 57) else Color.rgb(55, 64, 78))
+                cornerRadius = 24 * density
+            }
+            splitRow.contentDescription = "Раздельный VPN: ${if (enabled) "включён" else "выключен"}. Нажмите, чтобы изменить."
+        }
+        var splitEnabled = currentSplitMode() != SPLIT_OFF
+        updateSplitStatus(splitEnabled)
+        splitRow.addView(splitStatus)
+        splitRow.setOnClickListener {
+            splitEnabled = !splitEnabled
+            setSplitEnabled(splitEnabled)
+            updateSplitStatus(splitEnabled)
+            routingSection.visibility = if (splitEnabled) View.VISIBLE else View.GONE
+        }
+        content.addView(splitRow, matchWrap())
+        // Keep the separator visible even when split tunneling is disabled.
+        addSectionDivider(content)
+
+        routingSection.addView(TextView(this).apply {
+            text = "МЕТОД МАРШРУТИЗАЦИИ"
+            textSize = 14f
+            setTextColor(Color.rgb(160, 174, 195))
+            setPadding(0, dp(22), 0, dp(12))
+        }, matchWrap())
+
+        val radioGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        val selectedMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
+        val modes = listOf(
+            SPLIT_VPN_SELECTED to "Только выбранные приложения через VPN",
+            SPLIT_BYPASS_SELECTED to "Все через VPN, кроме выбранных"
+        )
+        modes.forEach { (mode, label) ->
+            val radio = android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = label
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
+                isChecked = mode == selectedMode
+                tag = mode
+                setPadding(0, dp(10), 0, dp(10))
+                minHeight = dp(52)
+            }
+            radioGroup.addView(radio, android.widget.RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            val selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String
+                ?: return@setOnCheckedChangeListener
+            preferences.edit()
+                .putString(KEY_SPLIT_MODE, selected)
+                .putString(KEY_SPLIT_LAST_MODE, selected)
+                .apply()
+            updateSplitStatusIndicator()
+            if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
+            }
+        }
+        routingSection.addView(radioGroup, matchWrap())
+        addSectionDivider(routingSection, topSpaceDp = 12)
+
+        val appsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(18), 0, dp(18))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showApplicationPicker() }
+        }
+        appsRow.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_tune)
+            imageTintList = android.content.res.ColorStateList.valueOf(Color.rgb(160, 174, 195))
+            contentDescription = "Настроить приложения"
+        }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(16) })
+        appsRow.addView(TextView(this).apply {
+            text = "Настроить приложения"
+            textSize = 16f
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        splitToggle = Switch(this).apply {
-            isChecked = currentSplitMode() != SPLIT_OFF
-            contentDescription = "Включить раздельный VPN"
-            setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
-        }
-        splitRow.addView(splitToggle)
-        splitRow.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_settings)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Настройки раздельного VPN"
-            setPadding(8, 8, 8, 8)
-            setOnClickListener { showSplitTunnelingDialog() }
-        }, LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()))
-        content.addView(splitRow, matchWrap())
+        appsRow.addView(TextView(this).apply {
+            text = "›"
+            textSize = 32f
+            setTextColor(Color.rgb(133, 147, 168))
+        })
+        routingSection.addView(appsRow, matchWrap())
+        addSectionDivider(routingSection)
+        content.addView(routingSection, matchWrap())
 
-        content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
-        addSectionDivider(content, double = true, topSpaceDp = 14)
         content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
             setOnClickListener { showAdvancedSettingsDialog() }
-        }, buttonParams())
+            setPadding(dp(8), dp(18), dp(8), dp(18))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(22)
+        })
 
         showStyledDialog(android.app.AlertDialog.Builder(this)
-            .setTitle("Настройки")
             .setView(content)
             .setPositiveButton("ЗАКРЫТЬ", null)
             .create())
@@ -451,6 +571,7 @@ class MainActivity : Activity() {
 
     private fun showAdvancedSettingsDialog() {
         val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         fun styledInput(value: String, hintText: String, inputTypeValue: Int) = EditText(this).apply {
             setText(value)
             hint = hintText
@@ -458,82 +579,120 @@ class MainActivity : Activity() {
             inputType = inputTypeValue
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(105, 118, 137))
-            textSize = 14f
-            setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
+            textSize = 16f
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.rgb(25, 31, 42))
-                setStroke((1 * density).toInt(), Color.rgb(74, 88, 108))
-                cornerRadius = 8 * density
+                setStroke(dp(1), Color.rgb(74, 88, 108))
+                cornerRadius = 12 * density
             }
         }
         val urlInput = styledInput(
             settingsStore.read().connectivityUrl,
-            "https://ya.ru/",
+            "https://google.com/",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        )
+        ).apply { setTextColor(Color.rgb(160, 174, 195)) }
         val dnsInput = styledInput(
             settingsStore.read().dnsOverride,
             "1.1.1.1",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
         val logsSwitch = Switch(this).apply {
-            text = "Диагностические логи"
-            textSize = 14f
-            setTextColor(Color.WHITE)
             isChecked = settingsStore.read().diagnosticsEnabled
+            contentDescription = "Диагностические логи"
         }
         val ipv6Switch = Switch(this).apply {
-            text = "IPv6 через VPN"
-            textSize = 14f
-            setTextColor(Color.WHITE)
             isChecked = settingsStore.read().ipv6Enabled
+            contentDescription = "IPv6 через VPN"
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 0)
-            addView(TextView(this@MainActivity).apply {
-                text = "Адрес проверки соединения"
-                textSize = 13f
+            setPadding(dp(24), dp(18), dp(24), dp(8))
+        }
+        content.addView(TextView(this).apply {
+            text = "Глобальные настройки"
+            textSize = 27f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(10))
+        }, matchWrap())
+        addSectionDivider(content, double = true)
+
+        fun addField(title: String, description: String, input: EditText) {
+            content.addView(TextView(this).apply {
+                text = title
+                textSize = 17f
                 setTextColor(Color.WHITE)
-                setPadding(0, 0, 0, 6)
+                setPadding(0, dp(16), 0, dp(5))
             }, matchWrap())
-            addView(TextView(this@MainActivity).apply {
-                text = "Используется для предварительной проверки доступности сервера через выбранный Xray outbound."
-                textSize = 12f
+            content.addView(TextView(this).apply {
+                text = description
+                textSize = 14f
                 setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 10)
+                setPadding(0, 0, 0, dp(10))
             }, matchWrap())
-            addView(urlInput, matchWrap())
-            addSectionDivider(this, topSpaceDp = 14)
-            addSectionDivider(this, topSpaceDp = 10)
-            addView(TextView(this@MainActivity).apply {
-                text = "Переопределить ДНС по умолчанию"
-                textSize = 13f
+            content.addView(input, matchWrap())
+        }
+        addField(
+            "Адрес проверки соединения",
+            "Используется для предварительной проверки доступности сервера через выбранный Xray outbound.",
+            urlInput
+        )
+        addSectionDivider(content, topSpaceDp = 16)
+        addField(
+            "Переопределить DNS по умолчанию",
+            "Оставь поле пустым, чтобы использовать 1.1.1.1.",
+            dnsInput
+        )
+        addSectionDivider(content, topSpaceDp = 16)
+
+        fun addSwitchRow(label: String, description: String? = null, toggle: Switch) {
+            if (!description.isNullOrBlank()) {
+                content.addView(TextView(this).apply {
+                    text = description
+                    textSize = 14f
+                    setTextColor(Color.rgb(160, 174, 195))
+                    setPadding(0, dp(10), 0, dp(8))
+                }, matchWrap())
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(14), 0, dp(14))
+                isClickable = true
+                isFocusable = true
+            }
+            row.addView(TextView(this).apply {
+                text = label
+                textSize = 17f
                 setTextColor(Color.WHITE)
-                setPadding(0, 0, 0, 6)
-            }, matchWrap())
-            addView(TextView(this@MainActivity).apply {
-                text = "Оставь поле пустым, чтобы использовать 1.1.1.1."
-                textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 10)
-            }, matchWrap())
-            addView(dnsInput, matchWrap())
-            addSectionDivider(this, topSpaceDp = 14)
-            addView(TextView(this@MainActivity).apply {
-                text = "Отключение IPv6 убирает IPv6-адрес и маршрут из VPN TUN. Изменение применяется при следующем подключении."
-                textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 8)
-            }, matchWrap())
-            addView(ipv6Switch, matchWrap())
-            addSectionDivider(this, topSpaceDp = 14)
-            addView(logsSwitch, matchWrap())
-            addSectionDivider(this, topSpaceDp = 8)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(toggle)
+            row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+            content.addView(row, matchWrap())
+        }
+        addSwitchRow(
+            "IPv6 через VPN",
+            "Отключение IPv6 убирает IPv6-адрес и маршрут из VPN TUN. Изменение применяется при следующем подключении.",
+            ipv6Switch
+        )
+        addSectionDivider(content)
+        addSwitchRow("Диагностические логи", toggle = logsSwitch)
+        addSectionDivider(content, topSpaceDp = 4)
+        content.addView(makeButton("РЕЗЕРВНАЯ КОПИЯ ВСЕХ ПРОФИЛЕЙ").apply {
+            setOnClickListener { createProfilesArchiveBackup() }
+        }, buttonParams())
+        content.addView(makeButton("ИМПОРТ АРХИВА ПРОФИЛЕЙ").apply {
+            setOnClickListener { importProfilesArchive() }
+        }, buttonParams())
+
+        val scrollContent = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(content, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Глобальные настройки")
-            .setView(content)
+            .setView(scrollContent)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
             .create()
@@ -577,8 +736,7 @@ class MainActivity : Activity() {
                     )
                 )
                 if (oldLogsEnabled != logsSwitch.isChecked) {
-                    if (logsSwitch.isChecked) DiagnosticLog.clear(this)
-                    else DiagnosticLog.clear(this)
+                    DiagnosticLog.clear(this)
                     recreate()
                 }
                 Toast.makeText(this, "Глобальные настройки сохранены", Toast.LENGTH_SHORT).show()
@@ -589,14 +747,32 @@ class MainActivity : Activity() {
     }
 
     private fun currentSplitMode(): String =
-        preferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+        preferences.getString(KEY_SPLIT_MODE, SPLIT_VPN_SELECTED) ?: SPLIT_VPN_SELECTED
+
+    private fun updateSplitStatusIndicator() {
+        if (!::splitStatus.isInitialized) return
+        when (currentSplitMode()) {
+            SPLIT_VPN_SELECTED -> {
+                splitStatus.text = "Раздельный VPN вкл. для выбранных приложений"
+                splitStatus.setTextColor(Color.rgb(110, 210, 150))
+            }
+            SPLIT_BYPASS_SELECTED -> {
+                splitStatus.text = "Раздельный VPN выкл. для выбранных приложений"
+                splitStatus.setTextColor(Color.rgb(110, 210, 150))
+            }
+            else -> {
+                splitStatus.text = "Раздельный VPN выкл."
+                splitStatus.setTextColor(Color.rgb(255, 190, 90))
+            }
+        }
+    }
 
     private fun setSplitEnabled(enabled: Boolean) {
         val editor = preferences.edit()
         if (enabled) {
-            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED)
+            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_VPN_SELECTED)
                 ?.takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
-                ?: SPLIT_BYPASS_SELECTED
+                ?: SPLIT_VPN_SELECTED
             editor.putString(KEY_SPLIT_MODE, lastMode)
                 .putString(KEY_SPLIT_LAST_MODE, lastMode)
         } else {
@@ -607,6 +783,7 @@ class MainActivity : Activity() {
             editor.putString(KEY_SPLIT_MODE, SPLIT_OFF)
         }
         editor.apply()
+        updateSplitStatusIndicator()
         if (vpnState == JuniVpnService.STATE_CONNECTED) {
             Toast.makeText(
                 this,
@@ -617,10 +794,10 @@ class MainActivity : Activity() {
     }
 
     private fun showSplitTunnelingDialog() {
-        val values = arrayOf(SPLIT_BYPASS_SELECTED, SPLIT_VPN_SELECTED)
+        val values = arrayOf(SPLIT_VPN_SELECTED, SPLIT_BYPASS_SELECTED)
         val labels = arrayOf(
-            "Все через VPN, кроме выбранных",
-            "Только выбранные приложения через VPN"
+            "Только выбранные приложения через VPN",
+            "Все через VPN, кроме выбранных"
         )
         val activeMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
         val density = resources.displayMetrics.density
@@ -650,11 +827,7 @@ class MainActivity : Activity() {
                 .putString(KEY_SPLIT_MODE, selected)
                 .putString(KEY_SPLIT_LAST_MODE, selected)
                 .apply()
-            splitToggle?.let { toggle ->
-                toggle.setOnCheckedChangeListener(null)
-                toggle.isChecked = true
-                toggle.setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
-            }
+            updateSplitStatusIndicator()
             if (vpnState == JuniVpnService.STATE_CONNECTED) {
                 Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
             }
@@ -815,18 +988,18 @@ class MainActivity : Activity() {
                 pickerContent.addView(search, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
-                fun addHeaderDivider(bottomMarginDp: Int) {
+                fun addHeaderDivider(bottomMarginDp: Int, topMarginDp: Int = 10) {
                     pickerContent.addView(View(this).apply {
                         setBackgroundColor(Color.rgb(76, 89, 106))
                     }, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
                     ).apply {
-                        topMargin = (10 * density).toInt()
+                        topMargin = (topMarginDp * density).toInt()
                         bottomMargin = (bottomMarginDp * density).toInt()
                     })
                 }
                 addHeaderDivider(2)
-                addHeaderDivider(8)
+                addHeaderDivider(4, topMarginDp = 2)
 
                 val list = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -1038,6 +1211,40 @@ class MainActivity : Activity() {
             pendingProfileJson = null
             if (resultCode == RESULT_OK && raw != null) startVpnService(raw)
             else status.text = "РАЗРЕШЕНИЕ VPN НЕ ПОЛУЧЕНО"
+        } else if (requestCode == profileBackupRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val profile = pendingBackupProfile
+            pendingBackupProfile = null
+            if (profile != null) {
+                runCatching {
+                    val backup = ProfileCodec().encodeJuniProfile(profile.name, profile.json)
+                    contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(backup) }
+                        ?: error("Не удалось открыть файл для записи")
+                }.onSuccess {
+                    Toast.makeText(this, "Резервная копия профиля сохранена", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Ошибка создания копии: " + (error.message ?: "ошибка записи"), Toast.LENGTH_LONG).show()
+                }
+            }
+        } else if (requestCode == profileRestoreRequest && resultCode == RESULT_OK) {
+            data?.data?.let(::restoreProfileBackup)
+        } else if (requestCode == profileArchiveSaveRequest && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val archive = pendingArchiveJson
+            pendingArchiveJson = null
+            if (archive != null) {
+                runCatching {
+                    contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                        it.write(archive)
+                    } ?: error("Не удалось открыть архив для записи")
+                }.onSuccess {
+                    Toast.makeText(this, "Архив профилей сохранён", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Ошибка сохранения архива: " + (error.message ?: "ошибка записи"), Toast.LENGTH_LONG).show()
+                }
+            }
+        } else if (requestCode == profileArchiveRestoreRequest && resultCode == RESULT_OK) {
+            data?.data?.let(::restoreProfilesArchive)
         } else if (requestCode == diagnosticSaveRequest && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             runCatching {
@@ -1087,6 +1294,7 @@ class MainActivity : Activity() {
 
     private fun applyVpnState(state: String, message: String) {
         vpnState = state
+        updateSplitStatusIndicator()
         status.text = message
         status.setTextColor(
             if (state == JuniVpnService.STATE_ERROR) Color.rgb(255, 110, 110)
@@ -1162,6 +1370,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
             addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (280 * resources.displayMetrics.density).toInt()))
             addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
+            addView(makeButton("ИМПОРТ ПРОФИЛЯ...").apply {
+                setOnClickListener { dialogRestoreProfileBackup() }
+            }, buttonParams())
         }
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Новый профиль").setView(content)
             .setNegativeButton("ОТМЕНА", null).setPositiveButton("СОХРАНИТЬ", null).create()
@@ -1235,7 +1446,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((16 * density).toInt(), (20 * density).toInt(),
-                (16 * density).toInt(), (20 * density).toInt())
+                (16 * density).toInt(), (4 * density).toInt())
         }
         val headerTitle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1243,7 +1454,7 @@ class MainActivity : Activity() {
         }
         headerTitle.addView(TextView(this).apply {
             text = "Профиль"
-            textSize = 19f
+            textSize = 17f
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (isDefault) {
@@ -1256,9 +1467,10 @@ class MainActivity : Activity() {
         header.addView(headerTitle, matchWrap())
         header.addView(TextView(this).apply {
             text = profile.name
-            textSize = 25f
+            textSize = 28f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            setPadding(0, (5 * density).toInt(), 0, (5 * density).toInt())
+            setPadding(0, (2 * density).toInt(), 0, 0)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, matchWrap())
@@ -1299,6 +1511,8 @@ class MainActivity : Activity() {
 
         action("Экспорт", android.R.drawable.ic_menu_share) { exportProfileBase64(profile) }
         divider()
+        action("Резервная копия", android.R.drawable.ic_menu_save) { createProfileBackup(profile) }
+        divider()
         action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) { updated -> showProfileActions(updated) } }
         divider()
         action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
@@ -1321,6 +1535,223 @@ class MainActivity : Activity() {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
     }
+    private fun createProfileBackup(profile: VlessProfile) {
+        val fileName = "JuniVPN-" + profile.name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_") + ".jvpn"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var backupUri: android.net.Uri? = null
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/JuniVPN"
+                    )
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Не удалось создать файл резервной копии")
+                backupUri = uri
+                val backup = ProfileCodec().encodeJuniProfile(profile.name, profile.json)
+                contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(backup)
+                } ?: error("Не удалось открыть файл для записи")
+                val completed = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                contentResolver.update(uri, completed, null, null)
+            }.onSuccess {
+                Toast.makeText(
+                    this,
+                    "Резервная копия сохранена в Загрузки/JuniVPN",
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onFailure { error ->
+                backupUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                Toast.makeText(
+                    this,
+                    "Ошибка создания копии: " + (error.message ?: "ошибка записи"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+
+        // Android 9 and earlier: let the system document picker choose a destination.
+        pendingBackupProfile = profile
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        startActivityForResult(intent, profileBackupRequest)
+    }
+
+    private fun createProfilesArchiveBackup() {
+        if (profiles.isEmpty()) {
+            Toast.makeText(this, "Нет профилей для резервного копирования", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val archive = org.json.JSONObject().apply {
+            put("format", "junivpn-profile-archive")
+            put("version", 1)
+            put("profiles", org.json.JSONArray().apply {
+                profiles.forEach { profile ->
+                    put(org.json.JSONObject().apply {
+                        put("name", profile.name)
+                        put("config", profile.json)
+                    })
+                }
+            })
+        }.toString(2)
+        val fileName = "JuniVPN-profiles-" +
+            java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) +
+            ".jvpa"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var archiveUri: android.net.Uri? = null
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/JuniVPN")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Не удалось создать архив")
+                archiveUri = uri
+                contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(archive)
+                } ?: error("Не удалось открыть архив для записи")
+                contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }, null, null)
+            }.onSuccess {
+                Toast.makeText(this, "Архив сохранён в Загрузки/JuniVPN", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                archiveUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                Toast.makeText(this, "Ошибка создания архива: " + (error.message ?: "ошибка записи"), Toast.LENGTH_LONG).show()
+            }
+        } else {
+            pendingArchiveJson = archive
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+            }
+            startActivityForResult(intent, profileArchiveSaveRequest)
+        }
+    }
+
+    private fun importProfilesArchive() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+            putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents",
+                    "primary:Download/JuniVPN"
+                )
+            )
+        }
+        startActivityForResult(intent, profileArchiveRestoreRequest)
+    }
+
+    private fun restoreProfilesArchive(uri: android.net.Uri) {
+        if (!profileStorageAvailable) {
+            Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val payload = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Не удалось прочитать архив")
+            val archive = org.json.JSONObject(payload)
+            require(archive.optString("format") == "junivpn-profile-archive") { "Неизвестный формат архива" }
+            require(archive.optInt("version", -1) == 1) { "Неподдерживаемая версия архива" }
+            val items = archive.optJSONArray("profiles") ?: error("В архиве нет списка профилей")
+            val existing = profiles.map { canonicalJson(it.json) }.toMutableSet()
+            val imported = mutableListOf<VlessProfile>()
+            var duplicates = 0
+            var invalid = 0
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index)
+                val config = item?.optString("config")?.takeIf { it.isNotBlank() }
+                if (config == null) {
+                    invalid++
+                    continue
+                }
+                val validConfig = runCatching {
+                    val decoded = decodeConfigInput(config)
+                    XrayConfigValidator.validate(decoded)
+                    decoded
+                }.getOrNull()
+                if (validConfig == null) {
+                    invalid++
+                    continue
+                }
+                val canonical = runCatching { canonicalJson(validConfig) }.getOrNull()
+                if (canonical == null) {
+                    invalid++
+                    continue
+                }
+                if (!existing.add(canonical)) {
+                    duplicates++
+                    continue
+                }
+                val name = item?.optString("name").orEmpty().trim().ifBlank {
+                    runCatching { suggestedProfileName(validConfig) }.getOrDefault("Импортированный профиль")
+                }
+                imported.add(VlessProfile(java.util.UUID.randomUUID().toString(), name, validConfig))
+            }
+            if (imported.isNotEmpty()) {
+                val previousProfiles = profiles.toList()
+                profiles.addAll(imported)
+                if (!persistProfiles(previousProfiles)) return
+                if (preferences.getString(KEY_DEFAULT_PROFILE, null) == null) {
+                    preferences.edit().putString(KEY_DEFAULT_PROFILE, imported.first().id).apply()
+                    selectedProfileId = imported.first().id
+                    renderProfiles()
+                }
+            }
+            Toast.makeText(
+                this,
+                "Импорт завершён. Добавлено: ${imported.size}, дубликатов: $duplicates, некорректных: $invalid",
+                Toast.LENGTH_LONG
+            ).show()
+        }.onFailure { error ->
+            Toast.makeText(this, "Не удалось импортировать архив: " + (error.message ?: "ошибка чтения"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun dialogRestoreProfileBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+            // Open the app's conventional backup folder first. If it is missing or empty,
+            // the system picker still lets the user browse to another location.
+            putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.provider.DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents",
+                    "primary:Download/JuniVPN"
+                )
+            )
+        }
+        startActivityForResult(intent, profileRestoreRequest)
+    }
+
+    private fun restoreProfileBackup(uri: android.net.Uri) {
+        runCatching {
+            val payload = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Не удалось прочитать резервную копию")
+            saveNewProfile(payload)
+        }.onFailure { error ->
+            Toast.makeText(this, "Не удалось восстановить профиль: " + (error.message ?: "ошибка чтения"), Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun renameProfile(profile: VlessProfile, afterRename: ((VlessProfile) -> Unit)? = null) {
         val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
         val dialog = android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
@@ -1489,6 +1920,10 @@ class MainActivity : Activity() {
 
     companion object {
         private const val diagnosticSaveRequest = 4109
+        private const val profileBackupRequest = 4110
+        private const val profileRestoreRequest = 4111
+        private const val profileArchiveSaveRequest = 4112
+        private const val profileArchiveRestoreRequest = 4113
         private const val PREFERENCES = "juni_preferences"
         private const val KEY_DEFAULT_TAB = "default_protocol_tab"
         private const val KEY_DEFAULT_PROFILE = "default_vless_profile"
@@ -1500,7 +1935,7 @@ class MainActivity : Activity() {
         private const val SPLIT_OFF = "off"
         private const val SPLIT_BYPASS_SELECTED = "bypass_selected"
         private const val SPLIT_VPN_SELECTED = "vpn_selected"
-        private const val DEFAULT_CONNECTIVITY_URL = "https://ya.ru/"
+        private const val DEFAULT_CONNECTIVITY_URL = "https://google.com/"
         private const val TAB_VLESS = "vless"
         private const val TAB_IKEV2 = "ikev2"
     }

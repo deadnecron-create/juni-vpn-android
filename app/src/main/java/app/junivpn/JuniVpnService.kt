@@ -272,7 +272,7 @@ class JuniVpnService : VpnService() {
             )
         }
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Juni VPN")
             .setContentText(message)
             .setOngoing(true)
@@ -311,7 +311,7 @@ class JuniVpnService : VpnService() {
 
     private fun publishStatus(message: String) {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Juni VPN")
             .setContentText(message)
             .setOngoing(true)
@@ -427,7 +427,7 @@ class JuniVpnService : VpnService() {
     private fun publishConnectedNotification(download: Long, upload: Long) {
         val trafficText = "↓ ${formatRate(download)}   ↑ ${formatRate(upload)}"
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Juni VPN · Подключено")
             .setContentText("$serverAddress · $trafficText")
             .setStyle(NotificationCompat.BigTextStyle().bigText("$serverAddress\n$trafficText"))

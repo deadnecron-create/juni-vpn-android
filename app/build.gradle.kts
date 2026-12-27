@@ -27,8 +27,8 @@ android {
         applicationId = "app.junivpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.gradleProperty("appVersionCode").orElse("5").get().toInt()
-        versionName = providers.gradleProperty("appVersionName").orElse("0.5.0").get()
+        versionCode = providers.gradleProperty("appVersionCode").orElse("12").get().toInt()
+        versionName = providers.gradleProperty("appVersionName").orElse("0.8.5").get()
     }
 
     signingConfigs {

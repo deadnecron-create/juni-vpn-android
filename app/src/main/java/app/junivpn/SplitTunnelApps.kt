@@ -17,7 +17,7 @@ internal object SplitTunnelApps {
     private const val KEY_REVIEWED_VPN_REVISION = "reviewed_default_vpn_revision"
 
     const val DEFAULT_BYPASS_REVISION = 2
-    const val DEFAULT_VPN_REVISION = 1
+    const val DEFAULT_VPN_REVISION = 2
 
     // Russian services: defaults are applied only when the corresponding app is installed.
     val DEFAULT_BYPASS_APPS: Set<String> = setOf(
@@ -77,7 +77,8 @@ internal object SplitTunnelApps {
     )
 
     val DEFAULT_VPN_APPS: Set<String> = setOf(
-        "ai.suno.android",                 // Suno
+        "ai.suno.android",                 // Suno legacy package
+        "com.suno.android",                // Suno
         "com.openai.chatgpt",              // ChatGPT
         "com.google.android.apps.bard",    // Gemini
         "com.lovense.wear",                // Lovense Remote
