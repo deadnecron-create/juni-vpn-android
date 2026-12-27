@@ -551,6 +551,7 @@ class MainActivity : Activity() {
 
     private fun showAdvancedSettingsDialog() {
         val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         fun styledInput(value: String, hintText: String, inputTypeValue: Int) = EditText(this).apply {
             setText(value)
             hint = hintText
@@ -558,12 +559,12 @@ class MainActivity : Activity() {
             inputType = inputTypeValue
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(105, 118, 137))
-            textSize = 14f
-            setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
+            textSize = 16f
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.rgb(25, 31, 42))
-                setStroke((1 * density).toInt(), Color.rgb(74, 88, 108))
-                cornerRadius = 8 * density
+                setStroke(dp(1), Color.rgb(74, 88, 108))
+                cornerRadius = 12 * density
             }
         }
         val urlInput = styledInput(
@@ -577,62 +578,88 @@ class MainActivity : Activity() {
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
         val logsSwitch = Switch(this).apply {
-            text = "Диагностические логи"
-            textSize = 14f
-            setTextColor(Color.WHITE)
             isChecked = settingsStore.read().diagnosticsEnabled
+            contentDescription = "Диагностические логи"
         }
         val ipv6Switch = Switch(this).apply {
-            text = "IPv6 через VPN"
-            textSize = 14f
-            setTextColor(Color.WHITE)
             isChecked = settingsStore.read().ipv6Enabled
+            contentDescription = "IPv6 через VPN"
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 0)
-            addView(TextView(this@MainActivity).apply {
-                text = "Адрес проверки соединения"
-                textSize = 13f
-                setTextColor(Color.WHITE)
-                setPadding(0, 0, 0, 6)
-            }, matchWrap())
-            addView(TextView(this@MainActivity).apply {
-                text = "Используется для предварительной проверки доступности сервера через выбранный Xray outbound."
-                textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 10)
-            }, matchWrap())
-            addView(urlInput, matchWrap())
-            addSectionDivider(this, topSpaceDp = 14)
-            addSectionDivider(this, topSpaceDp = 10)
-            addView(TextView(this@MainActivity).apply {
-                text = "Переопределить ДНС по умолчанию"
-                textSize = 13f
-                setTextColor(Color.WHITE)
-                setPadding(0, 0, 0, 6)
-            }, matchWrap())
-            addView(TextView(this@MainActivity).apply {
-                text = "Оставь поле пустым, чтобы использовать 1.1.1.1."
-                textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 10)
-            }, matchWrap())
-            addView(dnsInput, matchWrap())
-            addSectionDivider(this, topSpaceDp = 14)
-            addView(TextView(this@MainActivity).apply {
-                text = "Отключение IPv6 убирает IPv6-адрес и маршрут из VPN TUN. Изменение применяется при следующем подключении."
-                textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
-                setPadding(0, 0, 0, 8)
-            }, matchWrap())
-            addView(ipv6Switch, matchWrap())
-            addSectionDivider(this, topSpaceDp = 14)
-            addView(logsSwitch, matchWrap())
-            addSectionDivider(this, topSpaceDp = 8)
+            setPadding(dp(24), dp(18), dp(24), dp(8))
         }
+        content.addView(TextView(this).apply {
+            text = "Глобальные настройки"
+            textSize = 27f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(10))
+        }, matchWrap())
+        addSectionDivider(content, double = true)
+
+        fun addField(title: String, description: String, input: EditText) {
+            content.addView(TextView(this).apply {
+                text = title
+                textSize = 17f
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(16), 0, dp(5))
+            }, matchWrap())
+            content.addView(TextView(this).apply {
+                text = description
+                textSize = 14f
+                setTextColor(Color.rgb(160, 174, 195))
+                setPadding(0, 0, 0, dp(10))
+            }, matchWrap())
+            content.addView(input, matchWrap())
+        }
+        addField(
+            "Адрес проверки соединения",
+            "Используется для предварительной проверки доступности сервера через выбранный Xray outbound.",
+            urlInput
+        )
+        addSectionDivider(content, topSpaceDp = 16)
+        addField(
+            "Переопределить DNS по умолчанию",
+            "Оставь поле пустым, чтобы использовать 1.1.1.1.",
+            dnsInput
+        )
+        addSectionDivider(content, topSpaceDp = 16)
+
+        fun addSwitchRow(label: String, description: String? = null, toggle: Switch) {
+            if (!description.isNullOrBlank()) {
+                content.addView(TextView(this).apply {
+                    text = description
+                    textSize = 14f
+                    setTextColor(Color.rgb(160, 174, 195))
+                    setPadding(0, dp(10), 0, dp(8))
+                }, matchWrap())
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(14), 0, dp(14))
+                isClickable = true
+                isFocusable = true
+            }
+            row.addView(TextView(this).apply {
+                text = label
+                textSize = 17f
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(toggle)
+            row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+            content.addView(row, matchWrap())
+        }
+        addSwitchRow(
+            "IPv6 через VPN",
+            "Отключение IPv6 убирает IPv6-адрес и маршрут из VPN TUN. Изменение применяется при следующем подключении.",
+            ipv6Switch
+        )
+        addSectionDivider(content)
+        addSwitchRow("Диагностические логи", toggle = logsSwitch)
+        addSectionDivider(content, topSpaceDp = 4)
+
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Глобальные настройки")
             .setView(content)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
@@ -677,8 +704,7 @@ class MainActivity : Activity() {
                     )
                 )
                 if (oldLogsEnabled != logsSwitch.isChecked) {
-                    if (logsSwitch.isChecked) DiagnosticLog.clear(this)
-                    else DiagnosticLog.clear(this)
+                    DiagnosticLog.clear(this)
                     recreate()
                 }
                 Toast.makeText(this, "Глобальные настройки сохранены", Toast.LENGTH_SHORT).show()
