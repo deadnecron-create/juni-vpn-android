@@ -407,43 +407,132 @@ class MainActivity : Activity() {
 
     private fun showSettingsDialog() {
         val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 8)
+            setPadding(dp(24), dp(18), dp(24), dp(8))
         }
+
+        content.addView(TextView(this).apply {
+            text = "Настройки"
+            textSize = 27f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(10))
+        }, matchWrap())
+        addSectionDivider(content, double = true)
+
         val splitRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(22), 0, dp(20))
+            isClickable = true
+            isFocusable = true
         }
-        splitRow.addView(TextView(this).apply {
+        val splitLabel = TextView(this).apply {
             text = "Раздельный VPN"
-            textSize = 14f
+            textSize = 18f
             setTextColor(Color.WHITE)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        splitRow.addView(splitLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         splitToggle = Switch(this).apply {
             isChecked = currentSplitMode() != SPLIT_OFF
-            contentDescription = "Включить раздельный VPN"
-            setOnCheckedChangeListener { _, checked -> setSplitEnabled(checked) }
+            contentDescription = "Включить или выключить раздельный VPN"
+            setOnCheckedChangeListener { _, checked ->
+                setSplitEnabled(checked)
+                routingSection.visibility = if (checked) View.VISIBLE else View.GONE
+            }
         }
         splitRow.addView(splitToggle)
-        splitRow.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_settings)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Настройки раздельного VPN"
-            setPadding(8, 8, 8, 8)
-            setOnClickListener { showSplitTunnelingDialog() }
-        }, LinearLayout.LayoutParams((40 * density).toInt(), (40 * density).toInt()))
+        splitRow.setOnClickListener {
+            splitToggle?.let { it.isChecked = !it.isChecked }
+        }
         content.addView(splitRow, matchWrap())
 
-        content.addView(View(this), LinearLayout.LayoutParams(1, (8 * density).toInt()))
-        addSectionDivider(content, double = true, topSpaceDp = 14)
+        val routingSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (currentSplitMode() == SPLIT_OFF) View.GONE else View.VISIBLE
+        }
+        addSectionDivider(routingSection)
+        routingSection.addView(TextView(this).apply {
+            text = "МЕТОД МАРШРУТИЗАЦИИ"
+            textSize = 14f
+            setTextColor(Color.rgb(160, 174, 195))
+            setPadding(0, dp(22), 0, dp(12))
+        }, matchWrap())
+
+        val radioGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        val selectedMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
+        val modes = listOf(
+            SPLIT_BYPASS_SELECTED to "Все через VPN, кроме выбранных",
+            SPLIT_VPN_SELECTED to "Только выбранные приложения через VPN"
+        )
+        modes.forEach { (mode, label) ->
+            val radio = android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = label
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
+                isChecked = mode == selectedMode
+                tag = mode
+                setPadding(0, dp(10), 0, dp(10))
+                minHeight = dp(52)
+            }
+            radioGroup.addView(radio, android.widget.RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            val selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String
+                ?: return@setOnCheckedChangeListener
+            preferences.edit()
+                .putString(KEY_SPLIT_MODE, selected)
+                .putString(KEY_SPLIT_LAST_MODE, selected)
+                .apply()
+            if (vpnState == JuniVpnService.STATE_CONNECTED) {
+                Toast.makeText(this, "Метод сохранён. Переподключи VPN, чтобы применить его.", Toast.LENGTH_LONG).show()
+            }
+        }
+        routingSection.addView(radioGroup, matchWrap())
+        addSectionDivider(routingSection, topSpaceDp = 12)
+
+        val appsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(18), 0, dp(18))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showApplicationPicker() }
+        }
+        appsRow.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_tune)
+            imageTintList = android.content.res.ColorStateList.valueOf(Color.rgb(160, 174, 195))
+            contentDescription = "Настроить приложения"
+        }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(16) })
+        appsRow.addView(TextView(this).apply {
+            text = "Настроить приложения"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        appsRow.addView(TextView(this).apply {
+            text = "›"
+            textSize = 32f
+            setTextColor(Color.rgb(133, 147, 168))
+        })
+        routingSection.addView(appsRow, matchWrap())
+        addSectionDivider(routingSection)
+        content.addView(routingSection, matchWrap())
+
         content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
             setOnClickListener { showAdvancedSettingsDialog() }
-        }, buttonParams())
+            setPadding(dp(8), dp(18), dp(8), dp(18))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(22)
+        })
 
         showStyledDialog(android.app.AlertDialog.Builder(this)
-            .setTitle("Настройки")
             .setView(content)
             .setPositiveButton("ЗАКРЫТЬ", null)
             .create())
