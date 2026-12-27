@@ -1048,22 +1048,6 @@ class MainActivity : Activity() {
     private fun showProfileActions(profile: VlessProfile) {
         val density = resources.displayMetrics.density
         val isDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
-        val serverAddress = extractServerAddress(profile.json)
-        val protocolLabel = runCatching {
-            val root = org.json.JSONObject(profile.json)
-            val outbounds = root.optJSONArray("outbounds")
-            val outbound = outbounds?.let { array ->
-                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-                    .firstOrNull { it.optString("tag") == "proxy" }
-                    ?: (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-                        .firstOrNull { it.optString("protocol").equals("vless", true) }
-            }
-            val protocol = outbound?.optString("protocol")?.uppercase()?.takeIf { it.isNotBlank() } ?: "VLESS"
-            val security = outbound?.optJSONObject("streamSettings")?.optString("security")
-                ?.uppercase()?.takeIf { it.isNotBlank() && it != "NONE" }
-            if (security != null) "$protocol · $security" else protocol
-        }.getOrDefault("VLESS · REALITY")
-
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((20 * density).toInt(), (10 * density).toInt(),
@@ -1106,17 +1090,12 @@ class MainActivity : Activity() {
         }
         header.addView(headerTitle, matchWrap())
         header.addView(TextView(this).apply {
-            text = serverAddress
+            text = profile.name
             textSize = 27f
             setTextColor(Color.WHITE)
             setPadding(0, (18 * density).toInt(), 0, (10 * density).toInt())
-            maxLines = 1
+            maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, matchWrap())
-        header.addView(TextView(this).apply {
-            text = protocolLabel
-            textSize = 16f
-            setTextColor(Color.rgb(157, 169, 185))
         }, matchWrap())
         content.addView(header, matchWrap())
 
