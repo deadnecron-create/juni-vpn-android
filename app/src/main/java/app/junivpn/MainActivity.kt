@@ -664,9 +664,8 @@ class MainActivity : Activity() {
                 packageManager.queryIntentActivities(launchIntent, 0)
                     .mapNotNull { resolve ->
                         val info = resolve.activityInfo?.applicationInfo ?: return@mapNotNull null
-                        if (info.packageName == packageName ||
-                            (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                        ) return@mapNotNull null
+                        // Include preinstalled/system apps too (for example, YouTube on some devices).
+                        if (info.packageName == packageName) return@mapNotNull null
                         val label = runCatching { resolve.loadLabel(packageManager)?.toString() }
                             .getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName
                         val icon = runCatching { resolve.loadIcon(packageManager) }.getOrNull()
