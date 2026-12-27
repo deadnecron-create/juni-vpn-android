@@ -738,14 +738,14 @@ class MainActivity : Activity() {
     }
 
     private fun currentSplitMode(): String =
-        preferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+        preferences.getString(KEY_SPLIT_MODE, SPLIT_VPN_SELECTED) ?: SPLIT_VPN_SELECTED
 
     private fun setSplitEnabled(enabled: Boolean) {
         val editor = preferences.edit()
         if (enabled) {
-            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_BYPASS_SELECTED)
+            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_VPN_SELECTED)
                 ?.takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
-                ?: SPLIT_BYPASS_SELECTED
+                ?: SPLIT_VPN_SELECTED
             editor.putString(KEY_SPLIT_MODE, lastMode)
                 .putString(KEY_SPLIT_LAST_MODE, lastMode)
         } else {
