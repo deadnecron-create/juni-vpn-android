@@ -768,6 +768,9 @@ class MainActivity : Activity() {
                         setStroke((1 * density).toInt(), Color.rgb(76, 89, 106))
                     }
                     imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    showSoftInputOnFocus = true
                 }
                 pickerContent.addView(search, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -892,6 +895,16 @@ class MainActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, maxHeight
                 ))
                 contentContainer.requestLayout()
+                dialog.window?.setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                )
+                search.requestFocus()
+                search.post {
+                    val inputMethodManager = getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                        as android.view.inputmethod.InputMethodManager
+                    inputMethodManager.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     if (vpnState == JuniVpnService.STATE_CONNECTED) {
