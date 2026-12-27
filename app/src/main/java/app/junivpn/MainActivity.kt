@@ -762,6 +762,7 @@ class MainActivity : Activity() {
                         setPadding((10 * density).toInt(), (8 * density).toInt(),
                             (10 * density).toInt(), (8 * density).toInt())
                     }
+                    lateinit var selectedMark: TextView
                     fun updateSelectionVisual() {
                         row.background = android.graphics.drawable.GradientDrawable().apply {
                             setColor(if (selectedPackages.contains(packageId)) Color.rgb(34, 48, 65) else Color.TRANSPARENT)
@@ -803,7 +804,7 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(133, 147, 168))
                     }, matchWrap())
                     row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    val selectedMark = TextView(this).apply {
+                    selectedMark = TextView(this).apply {
                         text = if (selectedPackages.contains(packageId)) "✓" else ""
                         textSize = 23f
                         setTextColor(Color.rgb(126, 181, 255))
