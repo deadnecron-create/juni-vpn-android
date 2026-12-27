@@ -1143,6 +1143,8 @@ class MainActivity : Activity() {
         divider(bottomMarginDp = 2)
         divider(bottomMarginDp = 4)
 
+        lateinit var dialog: android.app.AlertDialog
+
         fun action(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1151,7 +1153,10 @@ class MainActivity : Activity() {
                 isFocusable = true
                 setPadding((18 * density).toInt(), (18 * density).toInt(),
                     (12 * density).toInt(), (18 * density).toInt())
-                setOnClickListener { onClick() }
+                setOnClickListener {
+                    dialog.dismiss()
+                    onClick()
+                }
             }
             item.addView(android.widget.ImageView(this).apply {
                 setImageResource(icon)
@@ -1169,13 +1174,13 @@ class MainActivity : Activity() {
 
         action("Экспорт", android.R.drawable.ic_menu_share) { exportProfileBase64(profile) }
         divider()
-        action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) }
+        action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) { updated -> showProfileActions(updated) } }
         divider()
         action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
         divider()
         action("Удалить", android.R.drawable.ic_menu_delete, destructive = true) { deleteProfile(profile) }
 
-        val dialog = android.app.AlertDialog.Builder(this).setView(content).create()
+        dialog = android.app.AlertDialog.Builder(this).setView(content).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         showStyledDialog(dialog)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -1191,16 +1196,34 @@ class MainActivity : Activity() {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${profile.name} · Base64", encoded))
         Toast.makeText(this, "Конфигурация ${profile.name} скопирована в Base64", Toast.LENGTH_LONG).show()
     }
-    private fun renameProfile(profile: VlessProfile) {
+    private fun renameProfile(profile: VlessProfile, afterRename: ((VlessProfile) -> Unit)? = null) {
         val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
-        android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
-            .setPositiveButton("СОХРАНИТЬ") { _, _ ->
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
+            .setPositiveButton("СОХРАНИТЬ", null)
+            .setNegativeButton("ОТМЕНА", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = input.text.toString().trim()
-                if (name.isNotBlank()) {
-                    val previousProfiles = profiles.toList(); val index = profiles.indexOfFirst { it.id == profile.id }
-                    if (index >= 0) { profiles[index] = profile.copy(name = name); persistProfiles(previousProfiles) }
+                if (name.isBlank()) {
+                    input.error = "Имя профиля не может быть пустым"
+                    return@setOnClickListener
                 }
-            }.setNegativeButton("ОТМЕНА", null).create().also { showStyledDialog(it) }
+                val index = profiles.indexOfFirst { it.id == profile.id }
+                if (index < 0) {
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                val previousProfiles = profiles.toList()
+                val updated = profile.copy(name = name)
+                profiles[index] = updated
+                if (persistProfiles(previousProfiles)) {
+                    dialog.dismiss()
+                    afterRename?.invoke(updated)
+                }
+            }
+        }
+        showStyledDialog(dialog)
     }
 
     private fun editProfileConfig(profile: VlessProfile) {
