@@ -29,10 +29,10 @@ internal object SplitTunnelApps {
         // Banks
         "ru.sberbankmobile", "ru.alfabank.mobile.android", "ru.domrf.mobile",
         "com.idamob.tinkoff.android", "ru.vtb24.mobilebanking.android",
-        "ru.rshb.digitalbank", "ru.gazprombank.android", "ru.sovcombank.app",
+        "ru.rshb.dbo", "ru.gazprombank.android", "ru.sovcombank.app",
         "ru.sovcomcard.halva.v2",
         // Russian services and platforms
-        "com.logistic.sdek", "ru.auto.ara", "ru.hh.android", "ru.dns-shop.android",
+        "com.logistic.sdek", "ru.auto.ara", "ru.hh.android", "ru.dns.shop.android",
         "ru.mail.mailapp", "com.vkontakte.android", "ru.vk.im", "ru.ok.android",
         "ru.vk.store", "ru.rutube.app"
     )
