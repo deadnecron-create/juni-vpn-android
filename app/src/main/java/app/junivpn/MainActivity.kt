@@ -442,11 +442,11 @@ class MainActivity : Activity() {
             setOnClickListener { showAdvancedSettingsDialog() }
         }, buttonParams())
 
-        android.app.AlertDialog.Builder(this)
+        showStyledDialog(android.app.AlertDialog.Builder(this)
             .setTitle("Настройки")
             .setView(content)
             .setPositiveButton("ЗАКРЫТЬ", null)
-            .show()
+            .create())
     }
 
     private fun showAdvancedSettingsDialog() {
@@ -884,7 +884,7 @@ class MainActivity : Activity() {
                     startActivity(settingsIntent)
                 }
                 .setNegativeButton("ПОЗЖЕ", null)
-                .show()
+                .create().also { showStyledDialog(it) }
         }
     }
 
@@ -1062,7 +1062,7 @@ class MainActivity : Activity() {
                         profiles.clear(); profiles.addAll(previousProfiles); profileStorageAvailable = false; renderProfiles()
                         Toast.makeText(this, error.message ?: "Не удалось сохранить профиль. Хранилище отключено до перезапуска.", Toast.LENGTH_LONG).show()
                     }
-                }.setNegativeButton("ОТМЕНА", null).show()
+                }.setNegativeButton("ОТМЕНА", null).create().also { showStyledDialog(it) }
         } catch (error: Exception) {
             Toast.makeText(this, "Некорректный профиль: " + (error.message ?: "неизвестная ошибка"), Toast.LENGTH_LONG).show()
         }
@@ -1183,7 +1183,7 @@ class MainActivity : Activity() {
                     val previousProfiles = profiles.toList(); val index = profiles.indexOfFirst { it.id == profile.id }
                     if (index >= 0) { profiles[index] = profile.copy(name = name); persistProfiles(previousProfiles) }
                 }
-            }.setNegativeButton("ОТМЕНА", null).show()
+            }.setNegativeButton("ОТМЕНА", null).create().also { showStyledDialog(it) }
     }
 
     private fun editProfileConfig(profile: VlessProfile) {
@@ -1257,7 +1257,7 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton("ОТМЕНА", null)
-            .show()
+            .create().also { showStyledDialog(it) }
     }
 
     private fun canonicalJson(raw: String): String {
