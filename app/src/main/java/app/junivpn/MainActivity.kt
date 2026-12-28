@@ -111,7 +111,7 @@ class MainActivity : Activity() {
             text = "ТВОЁ СОЕДИНЕНИЕ. ТВОИ ПРАВИЛА."
             textSize = 14f
             letterSpacing = 0.08f
-            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
+            setTextColor(themedColor(Color.rgb(45, 56, 72), Color.rgb(133, 147, 168)))
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 18)
         }, matchWrap())
@@ -149,8 +149,8 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(2), Color.rgb(111, 171, 231))
+                setColor(Color.rgb(111, 171, 231))
+                setStroke(dp(2), Color.rgb(88, 145, 204))
             }
             contentDescription = "Настройки"
             isClickable = true
@@ -716,13 +716,29 @@ class MainActivity : Activity() {
             "1.1.1.1",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
+        fun styleSettingsSwitch(toggle: Switch) {
+            val states = arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf()
+            )
+            toggle.thumbTintList = android.content.res.ColorStateList(
+                states,
+                intArrayOf(Color.rgb(48, 132, 101), Color.rgb(105, 119, 137))
+            )
+            toggle.trackTintList = android.content.res.ColorStateList(
+                states,
+                intArrayOf(Color.rgb(139, 194, 168), Color.rgb(190, 199, 210))
+            )
+        }
         val logsSwitch = Switch(this).apply {
             isChecked = settingsStore.read().diagnosticsEnabled
             contentDescription = "Диагностические логи"
+            styleSettingsSwitch(this)
         }
         val ipv6Switch = Switch(this).apply {
             isChecked = settingsStore.read().ipv6Enabled
             contentDescription = "IPv6 через VPN"
+            styleSettingsSwitch(this)
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -873,15 +889,15 @@ class MainActivity : Activity() {
         when (currentSplitMode()) {
             SPLIT_VPN_SELECTED -> {
                 splitStatus.text = "Раздельный VPN вкл. для выбранных приложений"
-                splitStatus.setTextColor(Color.rgb(110, 210, 150))
+                splitStatus.setTextColor(themedColor(Color.rgb(65, 139, 108), Color.rgb(116, 190, 151)))
             }
             SPLIT_BYPASS_SELECTED -> {
                 splitStatus.text = "Раздельный VPN выкл. для выбранных приложений"
-                splitStatus.setTextColor(Color.rgb(110, 210, 150))
+                splitStatus.setTextColor(themedColor(Color.rgb(55, 133, 99), Color.rgb(110, 210, 150)))
             }
             else -> {
                 splitStatus.text = "Раздельный VPN выкл."
-                splitStatus.setTextColor(Color.rgb(255, 190, 90))
+                splitStatus.setTextColor(themedColor(Color.rgb(100, 116, 136), Color.rgb(160, 174, 195)))
             }
         }
     }
@@ -1416,9 +1432,9 @@ class MainActivity : Activity() {
         updateSplitStatusIndicator()
         status.text = message
         status.setTextColor(
-            if (state == JuniVpnService.STATE_ERROR) Color.rgb(255, 110, 110)
+            if (state == JuniVpnService.STATE_ERROR) themedColor(Color.rgb(177, 65, 75), Color.rgb(255, 110, 110))
             else if (state == JuniVpnService.STATE_CONNECTED) Color.rgb(110, 210, 150)
-            else Color.rgb(255, 190, 90)
+            else themedColor(Color.rgb(157, 104, 35), Color.rgb(255, 190, 90))
         )
         connectButton.text = when (state) {
             JuniVpnService.STATE_CONNECTING, JuniVpnService.STATE_STOPPING -> "ОСТАНОВИТЬ"
@@ -1501,8 +1517,8 @@ class MainActivity : Activity() {
         val disconnecting = vpnState == JuniVpnService.STATE_CONNECTING ||
             vpnState == JuniVpnService.STATE_CONNECTED ||
             vpnState == JuniVpnService.STATE_STOPPING
-        val fill = if (disconnecting) Color.rgb(91, 48, 55) else Color.rgb(39, 83, 66)
-        val stroke = if (disconnecting) Color.rgb(143, 82, 91) else Color.rgb(75, 133, 105)
+        val fill = if (disconnecting) Color.rgb(112, 62, 72) else Color.rgb(54, 105, 83)
+        val stroke = if (disconnecting) Color.rgb(161, 103, 113) else Color.rgb(91, 145, 116)
         connectPulseOverlay?.setPulseColor(
             if (disconnecting) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184)
         )
