@@ -1115,7 +1115,7 @@ class MainActivity : Activity() {
                     inputType = android.text.InputType.TYPE_CLASS_TEXT or
                         android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
                     setTextColor(primaryTextColor())
-                    setHintTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
+                    setHintTextColor(themedColor(Color.rgb(66, 82, 102), Color.rgb(133, 147, 168)))
                     setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(themedColor(Color.rgb(255, 255, 255), Color.rgb(30, 37, 49)))
