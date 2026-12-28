@@ -1451,7 +1451,7 @@ class MainActivity : Activity() {
             if (vpnState == JuniVpnService.STATE_CONNECTING ||
                 vpnState == JuniVpnService.STATE_CONNECTED ||
                 vpnState == JuniVpnService.STATE_STOPPING
-            ) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184),
+            ) Color.rgb(243, 160, 160) else Color.rgb(164, 223, 175),
             onFinished
         ) ?: onFinished()
     }
@@ -1517,10 +1517,10 @@ class MainActivity : Activity() {
         val disconnecting = vpnState == JuniVpnService.STATE_CONNECTING ||
             vpnState == JuniVpnService.STATE_CONNECTED ||
             vpnState == JuniVpnService.STATE_STOPPING
-        val fill = if (disconnecting) Color.rgb(112, 62, 72) else Color.rgb(54, 105, 83)
-        val stroke = if (disconnecting) Color.rgb(161, 103, 113) else Color.rgb(91, 145, 116)
+        val fill = if (disconnecting) Color.rgb(217, 111, 112) else Color.rgb(91, 170, 112)
+        val stroke = if (disconnecting) Color.rgb(232, 149, 149) else Color.rgb(127, 195, 141)
         connectPulseOverlay?.setPulseColor(
-            if (disconnecting) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184)
+            if (disconnecting) Color.rgb(243, 160, 160) else Color.rgb(164, 223, 175)
         )
         connectButton.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
