@@ -81,28 +81,35 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(13, 16, 23))
         }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val header = android.widget.FrameLayout(this).apply {
+            val density = resources.displayMetrics.density
+            layoutParams = matchWrap()
         }
+        header.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Juni VPN"
+        }, android.widget.FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START or Gravity.CENTER_VERTICAL))
         header.addView(TextView(this).apply {
             text = "JUNI VPN"
             textSize = 27f
-            letterSpacing = 0.18f
+            letterSpacing = 0.12f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            includeFontPadding = false
+        }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.CENTER))
         header.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_settings)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding((8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             contentDescription = "Настройки"
             isClickable = true
             isFocusable = true
             setOnClickListener { showSettingsDialog() }
-        }, LinearLayout.LayoutParams((48 * resources.displayMetrics.density).toInt(), (48 * resources.displayMetrics.density).toInt()))
-        page.addView(header, matchWrap())
+        }, android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or Gravity.CENTER_VERTICAL))
+        page.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
 
         page.addView(TextView(this).apply {
             text = "ТВОЁ СОЕДИНЕНИЕ. ТВОИ ПРАВИЛА."
@@ -112,6 +119,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 18)
         }, matchWrap())
+        addSectionDivider(page, double = true, topSpaceDp = 2)
 
         status = TextView(this).apply {
             text = "ВЫБЕРИ ПРОФИЛЬ ДЛЯ ПОДКЛЮЧЕНИЯ"
@@ -127,6 +135,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 12)
         }
         page.addView(splitStatus, matchWrap())
+        addSectionDivider(page, topSpaceDp = 2)
         updateSplitStatusIndicator()
         vlessPanel = createVlessPanel()
         page.addView(vlessPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -279,7 +288,16 @@ class MainActivity : Activity() {
                 addView(profileList, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             vlessPanel.addView(profileScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight * minOf(profiles.size, 3)))
-            vlessPanel.addView(makeButton("+ ДОБАВИТЬ ПРОФИЛЬ").apply { setOnClickListener { showAddProfileDialog() } }, buttonParams())
+            addSectionDivider(vlessPanel, topSpaceDp = 8)
+            vlessPanel.addView(Button(this).apply {
+                text = "+ ДОБАВИТЬ ПРОФИЛЬ"
+                textSize = 13f
+                isAllCaps = false
+                setTextColor(Color.rgb(143, 183, 226))
+                setBackgroundColor(Color.TRANSPARENT)
+                minHeight = dp(48)
+                setOnClickListener { showAddProfileDialog() }
+            }, buttonParams())
         }
         if (profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED) {
             vlessPanel.addView(connectButton, buttonParams())
