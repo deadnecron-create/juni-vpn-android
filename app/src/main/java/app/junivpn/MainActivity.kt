@@ -2164,11 +2164,22 @@ class MainActivity : Activity() {
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
         val input = createConfigInput()
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
-            addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (280 * resources.displayMetrics.density).toInt()))
-            addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(createEditorFrame(input), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(280)
+            ))
+            addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply {
+                setOnClickListener { pasteClipboard(input) }
+            }, buttonParams())
         }
-        val dialog = android.app.AlertDialog.Builder(this).setTitle("Новая конфигурация: " + profile.name).setView(content)
+        val titleView = TextView(this).apply {
+            text = "Новая конфигурация: " + profile.name
+            textSize = 22f
+            setTextColor(primaryTextColor())
+            setPadding(dp(24), dp(18), dp(24), dp(4))
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setCustomTitle(titleView).setView(content)
             .setNegativeButton("ОТМЕНА", null).setPositiveButton("СОХРАНИТЬ", null).create()
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
