@@ -66,19 +66,37 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isLightTheme(): Boolean =
+        (preferences.getString(KEY_APP_THEME, THEME_DARK) ?: THEME_DARK) == THEME_LIGHT
+
+    private fun themedColor(light: Int, dark: Int): Int = if (isLightTheme()) light else dark
+
+    private fun primaryTextColor(): Int = themedColor(Color.rgb(30, 39, 52), Color.WHITE)
+    private fun secondaryTextColor(): Int = themedColor(Color.rgb(91, 105, 124), themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
+    private fun surfaceColor(): Int = themedColor(Color.rgb(255, 255, 255), surfaceColor())
+    private fun pageColor(): Int = themedColor(Color.rgb(244, 247, 251), pageColor())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Do not show a previous app session when the UI is opened again.
         if (diagnosticLogsEnabled()) DiagnosticLog.clear(this)
         else DiagnosticLog.clear(this)
-        window.statusBarColor = Color.rgb(13, 16, 23)
-        window.navigationBarColor = Color.rgb(13, 16, 23)
+        window.statusBarColor = pageColor()
+        window.navigationBarColor = pageColor()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (isLightTheme()) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (isLightTheme()) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+        }
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(24, 28, 24, 20)
-            setBackgroundColor(Color.rgb(13, 16, 23))
+            setBackgroundColor(pageColor())
         }
 
         val header = android.widget.FrameLayout(this)
@@ -93,7 +111,7 @@ class MainActivity : Activity() {
             text = "ТВОЁ СОЕДИНЕНИЕ. ТВОИ ПРАВИЛА."
             textSize = 14f
             letterSpacing = 0.08f
-            setTextColor(Color.rgb(133, 147, 168))
+            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 18)
         }, matchWrap())
@@ -102,7 +120,7 @@ class MainActivity : Activity() {
         status = TextView(this).apply {
             text = "ВЫБЕРИ ПРОФИЛЬ ДЛЯ ПОДКЛЮЧЕНИЯ"
             textSize = 16f
-            setTextColor(Color.rgb(160, 174, 195))
+            setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
             gravity = Gravity.CENTER
             setPadding(0, 10, 0, 4)
         }
@@ -119,7 +137,7 @@ class MainActivity : Activity() {
         page.addView(vlessPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val root = android.widget.FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(13, 16, 23))
+            setBackgroundColor(pageColor())
             addView(page, android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -195,7 +213,7 @@ class MainActivity : Activity() {
 
     private fun createConfigInput(): EditText = EditText(this).apply {
         hint = "Вставь Xray JSON или Base64-конфигурацию"
-        setHintTextColor(Color.rgb(105, 118, 137)); setTextColor(Color.WHITE)
+        setHintTextColor(themedColor(Color.rgb(119, 133, 151), Color.rgb(105, 118, 137))); setTextColor(primaryTextColor())
         textSize = 12f; gravity = Gravity.TOP; minLines = 7
         setPadding(14, 14, 34, 30); setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = true; scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
@@ -210,7 +228,7 @@ class MainActivity : Activity() {
     private fun decodeConfigInput(raw: String): String = ProfileCodec().decode(raw).configJson
 
     private fun createEditorFrame(input: EditText): View {
-        val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.rgb(25, 31, 42)) }
+        val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(surfaceColor()) }
         val scroll = ScrollView(this).apply {
             isFillViewport = true; isVerticalScrollBarEnabled = true
             scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
@@ -220,7 +238,7 @@ class MainActivity : Activity() {
         frame.addView(scroll, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         frame.addView(TextView(this).apply {
             text = "↕ ЛИСТАЙ"; textSize = 9f; letterSpacing = 0.08f
-            setTextColor(Color.rgb(133, 147, 168)); setBackgroundColor(Color.rgb(25, 31, 42))
+            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168))); setBackgroundColor(surfaceColor())
             setPadding(6, 3, 6, 3)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
         return frame
@@ -240,7 +258,7 @@ class MainActivity : Activity() {
             vlessPanel.addView(TextView(this).apply {
                 text = "СОХРАНЁННЫЕ ПРОФИЛИ"
                 textSize = 14f
-                setTextColor(Color.rgb(133, 147, 168))
+                setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
                 setPadding(0, dp(10), 0, dp(5))
             }, matchWrap())
             profileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -257,7 +275,7 @@ class MainActivity : Activity() {
                     setPadding((12 * resources.displayMetrics.density).toInt(), 0,
                         (12 * resources.displayMetrics.density).toInt(), 0)
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (isDefault) Color.rgb(34, 48, 65) else Color.rgb(20, 26, 36))
+                        setColor(if (isDefault) themedColor(Color.rgb(232, 240, 249), Color.rgb(34, 48, 65)) else themedColor(Color.rgb(255, 255, 255), Color.rgb(20, 26, 36)))
                         cornerRadius = 10 * resources.displayMetrics.density
                         if (isDefault) setStroke((1.5f * resources.displayMetrics.density).toInt(), Color.rgb(112, 165, 235))
                     }
@@ -269,7 +287,7 @@ class MainActivity : Activity() {
                 val name = TextView(this).apply {
                     text = profile.name
                     textSize = 18f
-                    setTextColor(Color.WHITE)
+                    setTextColor(primaryTextColor())
                     setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0,
                         (14 * resources.displayMetrics.density).toInt())
                     maxLines = 1
@@ -302,7 +320,7 @@ class MainActivity : Activity() {
                 row.setOnLongClickListener { showProfileActions(profile); true }
                 profileList.addView(row, matchWrap())
                 if (index < profiles.lastIndex) {
-                    profileList.addView(View(this).apply { setBackgroundColor(Color.rgb(67, 78, 94)) },
+                    profileList.addView(View(this).apply { setBackgroundColor(themedColor(Color.rgb(207, 216, 227), Color.rgb(67, 78, 94))) },
                         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                             (1 * resources.displayMetrics.density).toInt()))
                 }
@@ -373,7 +391,7 @@ class MainActivity : Activity() {
             text = "ДИАГНОСТИКА"
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(Color.rgb(133, 147, 168))
+            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
         }, matchWrap())
 
         diagnosticInput = EditText(this).apply {
@@ -386,10 +404,10 @@ class MainActivity : Activity() {
             typeface = android.graphics.Typeface.MONOSPACE
             gravity = Gravity.TOP
             setTextColor(Color.rgb(190, 201, 216))
-            setHintTextColor(Color.rgb(105, 118, 137))
+            setHintTextColor(themedColor(Color.rgb(119, 133, 151), Color.rgb(105, 118, 137)))
             hint = "Здесь появится журнал работы VPN"
             setPadding(10, 8, 10, 8)
-            setBackgroundColor(Color.rgb(20, 26, 36))
+            setBackgroundColor(themedColor(Color.rgb(255, 255, 255), Color.rgb(20, 26, 36)))
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -414,7 +432,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             textSize = 10f
             letterSpacing = 0.08f
-            setTextColor(Color.rgb(133, 147, 168))
+            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
             setPadding(12, 8, 12, 4)
             isClickable = true
             isFocusable = true
@@ -458,7 +476,7 @@ class MainActivity : Activity() {
         val density = resources.displayMetrics.density
         if (topSpaceDp > 0) parent.addView(View(this), LinearLayout.LayoutParams(1, (topSpaceDp * density).toInt()))
         repeat(if (double) 2 else 1) {
-            parent.addView(View(this).apply { setBackgroundColor(Color.rgb(67, 78, 94)) },
+            parent.addView(View(this).apply { setBackgroundColor(themedColor(Color.rgb(207, 216, 227), Color.rgb(67, 78, 94))) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()).apply {
                     topMargin = if (double && it == 1) (3 * density).toInt() else 0
                 })
@@ -471,7 +489,7 @@ class MainActivity : Activity() {
         val density = resources.displayMetrics.density
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(37, 44, 56))
+                setColor(themedColor(Color.rgb(255, 255, 255), Color.rgb(37, 44, 56)))
                 cornerRadius = 22 * density
             })
             setLayout(
@@ -499,7 +517,7 @@ class MainActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "Настройки"
             textSize = 27f
-            setTextColor(Color.WHITE)
+            setTextColor(primaryTextColor())
             setPadding(0, 0, 0, dp(10))
         }, matchWrap())
         addSectionDivider(content, double = true)
@@ -519,7 +537,7 @@ class MainActivity : Activity() {
         val splitLabel = TextView(this).apply {
             text = "Раздельный VPN"
             textSize = 18f
-            setTextColor(Color.WHITE)
+            setTextColor(primaryTextColor())
         }
         splitRow.addView(splitLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val splitStatus = TextView(this).apply {
@@ -529,7 +547,7 @@ class MainActivity : Activity() {
         }
         fun updateSplitStatus(enabled: Boolean) {
             splitStatus.text = if (enabled) "Включён" else "Выключен"
-            splitStatus.setTextColor(if (enabled) Color.rgb(45, 205, 143) else Color.rgb(160, 174, 195))
+            splitStatus.setTextColor(if (enabled) Color.rgb(45, 205, 143) else themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
             splitStatus.background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(if (enabled) Color.rgb(25, 70, 57) else Color.rgb(55, 64, 78))
                 cornerRadius = 24 * density
@@ -549,7 +567,7 @@ class MainActivity : Activity() {
         routingSection.addView(TextView(this).apply {
             text = "МЕТОД МАРШРУТИЗАЦИИ"
             textSize = 14f
-            setTextColor(Color.rgb(160, 174, 195))
+            setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
             setPadding(0, dp(6), 0, dp(3))
         }, matchWrap())
 
@@ -567,7 +585,7 @@ class MainActivity : Activity() {
                 id = View.generateViewId()
                 text = label
                 textSize = 16f
-                setTextColor(Color.WHITE)
+                setTextColor(primaryTextColor())
                 buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
                 isChecked = mode == selectedMode
                 tag = mode
@@ -602,18 +620,18 @@ class MainActivity : Activity() {
         }
         appsRow.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_tune)
-            imageTintList = android.content.res.ColorStateList.valueOf(Color.rgb(160, 174, 195))
+            imageTintList = android.content.res.ColorStateList.valueOf(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
             contentDescription = "Настроить приложения"
         }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(16) })
         appsRow.addView(TextView(this).apply {
             text = "Настроить приложения"
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(primaryTextColor())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         appsRow.addView(TextView(this).apply {
             text = "›"
             textSize = 32f
-            setTextColor(Color.rgb(133, 147, 168))
+            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
         })
         routingSection.addView(appsRow, matchWrap())
         content.addView(routingSection, matchWrap())
@@ -623,7 +641,7 @@ class MainActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "ТЕМА ОФОРМЛЕНИЯ"
             textSize = 14f
-            setTextColor(Color.rgb(160, 174, 195))
+            setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
             setPadding(0, dp(8), 0, dp(4))
         }, matchWrap())
 
@@ -637,7 +655,7 @@ class MainActivity : Activity() {
                 id = View.generateViewId()
                 text = label
                 textSize = 16f
-                setTextColor(Color.WHITE)
+                setTextColor(primaryTextColor())
                 buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
                 isChecked = savedTheme == theme
                 tag = theme
@@ -652,11 +670,7 @@ class MainActivity : Activity() {
             val selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String
                 ?: return@setOnCheckedChangeListener
             preferences.edit().putString(KEY_APP_THEME, selected).apply()
-            Toast.makeText(
-                this,
-                "Выбор темы сохранён. Полное применение светлой темы добавим отдельно.",
-                Toast.LENGTH_LONG
-            ).show()
+            recreate()
         }
         content.addView(themeGroup, matchWrap())
         addSectionDivider(content, topSpaceDp = 8)
@@ -682,12 +696,12 @@ class MainActivity : Activity() {
             hint = hintText
             setSingleLine(true)
             inputType = inputTypeValue
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.rgb(105, 118, 137))
+            setTextColor(primaryTextColor())
+            setHintTextColor(themedColor(Color.rgb(119, 133, 151), Color.rgb(105, 118, 137)))
             textSize = 16f
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(25, 31, 42))
+                setColor(surfaceColor())
                 setStroke(dp(1), Color.rgb(74, 88, 108))
                 cornerRadius = 12 * density
             }
@@ -696,7 +710,7 @@ class MainActivity : Activity() {
             settingsStore.read().connectivityUrl,
             "https://google.com/",
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        ).apply { setTextColor(Color.rgb(160, 174, 195)) }
+        ).apply { setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195))) }
         val dnsInput = styledInput(
             settingsStore.read().dnsOverride,
             "1.1.1.1",
@@ -717,7 +731,7 @@ class MainActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "Глобальные настройки"
             textSize = 27f
-            setTextColor(Color.WHITE)
+            setTextColor(primaryTextColor())
             setPadding(0, 0, 0, dp(10))
         }, matchWrap())
         addSectionDivider(content, double = true)
@@ -726,13 +740,13 @@ class MainActivity : Activity() {
             content.addView(TextView(this).apply {
                 text = title
                 textSize = 17f
-                setTextColor(Color.WHITE)
+                setTextColor(primaryTextColor())
                 setPadding(0, dp(16), 0, dp(5))
             }, matchWrap())
             content.addView(TextView(this).apply {
                 text = description
                 textSize = 14f
-                setTextColor(Color.rgb(160, 174, 195))
+                setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
                 setPadding(0, 0, 0, dp(10))
             }, matchWrap())
             content.addView(input, matchWrap())
@@ -755,7 +769,7 @@ class MainActivity : Activity() {
                 content.addView(TextView(this).apply {
                     text = description
                     textSize = 14f
-                    setTextColor(Color.rgb(160, 174, 195))
+                    setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
                     setPadding(0, dp(10), 0, dp(8))
                 }, matchWrap())
             }
@@ -769,7 +783,7 @@ class MainActivity : Activity() {
             row.addView(TextView(this).apply {
                 text = label
                 textSize = 17f
-                setTextColor(Color.WHITE)
+                setTextColor(primaryTextColor())
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(toggle)
             row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
@@ -915,7 +929,7 @@ class MainActivity : Activity() {
                 id = View.generateViewId()
                 text = labels[index]
                 textSize = 14f
-                setTextColor(Color.WHITE)
+                setTextColor(primaryTextColor())
                 buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
                 isChecked = values[index] == activeMode
                 setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
@@ -942,7 +956,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = "Выбери метод маршрутизации:"
                 textSize = 12f
-                setTextColor(Color.rgb(160, 174, 195))
+                setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
                 setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
             }, matchWrap())
             addView(options, matchWrap())
@@ -998,7 +1012,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = "Загружаем приложения…"
                 textSize = 13f
-                setTextColor(Color.rgb(160, 174, 195))
+                setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
                 gravity = Gravity.CENTER
                 setPadding(0, (16 * density).toInt(), 0, 0)
             }, matchWrap())
@@ -1062,11 +1076,11 @@ class MainActivity : Activity() {
                     setSingleLine(true)
                     inputType = android.text.InputType.TYPE_CLASS_TEXT or
                         android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-                    setTextColor(Color.WHITE)
-                    setHintTextColor(Color.rgb(133, 147, 168))
+                    setTextColor(primaryTextColor())
+                    setHintTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
                     setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(Color.rgb(30, 37, 49))
+                        setColor(themedColor(Color.rgb(255, 255, 255), Color.rgb(30, 37, 49)))
                         cornerRadius = 10 * density
                         setStroke((1 * density).toInt(), Color.rgb(76, 89, 106))
                     }
@@ -1085,7 +1099,7 @@ class MainActivity : Activity() {
                 }
                 val selectionCounter = TextView(this).apply {
                     textSize = 12f
-                    setTextColor(Color.rgb(160, 174, 195))
+                    setTextColor(themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
                     setPadding((2 * density).toInt(), (8 * density).toInt(), 0, (2 * density).toInt())
                     text = "Выбрано: ${selectedPackages.size}"
                 }
@@ -1121,7 +1135,7 @@ class MainActivity : Activity() {
                     lateinit var selectedMark: TextView
                     fun updateSelectionVisual() {
                         row.background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(if (selectedPackages.contains(packageId)) Color.rgb(34, 48, 65) else Color.TRANSPARENT)
+                            setColor(if (selectedPackages.contains(packageId)) themedColor(Color.rgb(232, 240, 249), Color.rgb(34, 48, 65)) else Color.TRANSPARENT)
                             cornerRadius = 10 * density
                             if (selectedPackages.contains(packageId)) {
                                 setStroke((1.5f * density).toInt(), Color.rgb(112, 165, 235))
@@ -1153,12 +1167,12 @@ class MainActivity : Activity() {
                     labels.addView(TextView(this).apply {
                         text = label
                         textSize = 13f
-                        setTextColor(Color.WHITE)
+                        setTextColor(primaryTextColor())
                     }, matchWrap())
                     labels.addView(TextView(this).apply {
                         text = packageId
                         textSize = 9f
-                        setTextColor(Color.rgb(133, 147, 168))
+                        setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168)))
                     }, matchWrap())
                     row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     selectedMark = TextView(this).apply {
@@ -1179,7 +1193,7 @@ class MainActivity : Activity() {
                         addView(row, matchWrap())
                         if (index < apps.lastIndex) {
                             addView(View(this@MainActivity).apply {
-                                setBackgroundColor(Color.rgb(67, 78, 94))
+                                setBackgroundColor(themedColor(Color.rgb(207, 216, 227), Color.rgb(67, 78, 94)))
                             }, LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, (1 * density).toInt()
                             ).apply {
@@ -1244,8 +1258,8 @@ class MainActivity : Activity() {
     private fun makeField(hintText: String, password: Boolean = false): EditText =
         EditText(this).apply {
             hint = hintText
-            setHintTextColor(Color.rgb(105, 118, 137))
-            setTextColor(Color.WHITE)
+            setHintTextColor(themedColor(Color.rgb(119, 133, 151), Color.rgb(105, 118, 137)))
+            setTextColor(primaryTextColor())
             textSize = 13f
             setSingleLine(true)
             inputType = if (password) {
@@ -1254,7 +1268,7 @@ class MainActivity : Activity() {
                 android.text.InputType.TYPE_CLASS_TEXT
             }
             setPadding(14, 8, 14, 8)
-            setBackgroundColor(Color.rgb(25, 31, 42))
+            setBackgroundColor(surfaceColor())
             layoutParams = buttonParams()
         }
 
@@ -1623,7 +1637,7 @@ class MainActivity : Activity() {
             setPadding((20 * density).toInt(), (10 * density).toInt(),
                 (20 * density).toInt(), (10 * density).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(37, 44, 56))
+                setColor(themedColor(Color.rgb(255, 255, 255), Color.rgb(37, 44, 56)))
                 cornerRadius = 22 * density
             }
         }
@@ -1649,7 +1663,7 @@ class MainActivity : Activity() {
         headerTitle.addView(TextView(this).apply {
             text = "Профиль"
             textSize = 17f
-            setTextColor(Color.WHITE)
+            setTextColor(primaryTextColor())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (isDefault) {
             headerTitle.addView(android.widget.ImageView(this).apply {
@@ -1663,7 +1677,7 @@ class MainActivity : Activity() {
             text = profile.name
             textSize = 28f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(primaryTextColor())
             setPadding(0, (2 * density).toInt(), 0, 0)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
