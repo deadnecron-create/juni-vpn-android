@@ -1063,8 +1063,14 @@ class MainActivity : Activity() {
         contentContainer.addView(loading, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, (180 * density).toInt()
         ))
+        val titleView = TextView(this).apply {
+            text = "Выбор приложений"
+            textSize = 22f
+            setTextColor(primaryTextColor())
+            setPadding(dp(24), dp(18), dp(24), dp(4))
+        }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Выбор приложений")
+            .setCustomTitle(titleView)
             .setView(contentContainer)
             .setPositiveButton("ЗАКРЫТЬ", null)
             .create()
