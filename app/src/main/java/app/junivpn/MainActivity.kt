@@ -164,6 +164,7 @@ class MainActivity : Activity() {
                 else requestVpnPermissionAndStart()
             }
         }
+        updateConnectButtonStyle()
         renderProfiles()
         return panel
     }
@@ -1321,6 +1322,23 @@ class MainActivity : Activity() {
             JuniVpnService.STATE_CONNECTED -> "ОТКЛЮЧИТЬ"
             else -> "ПОДКЛЮЧИТЬСЯ"
         }
+        updateConnectButtonStyle()
+    }
+
+    private fun updateConnectButtonStyle() {
+        val disconnecting = vpnState == JuniVpnService.STATE_CONNECTING ||
+            vpnState == JuniVpnService.STATE_CONNECTED ||
+            vpnState == JuniVpnService.STATE_STOPPING
+        val fill = if (disconnecting) Color.rgb(91, 48, 55) else Color.rgb(39, 83, 66)
+        val stroke = if (disconnecting) Color.rgb(143, 82, 91) else Color.rgb(75, 133, 105)
+        connectButton.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(fill)
+            setStroke(dp(1), stroke)
+        }
+        connectButton.setTextColor(Color.rgb(239, 244, 247))
+        connectButton.elevation = 0f
     }
 
     override fun onResume() {
