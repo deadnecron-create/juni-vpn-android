@@ -1634,6 +1634,7 @@ class MainActivity : Activity() {
 
     private fun showAddProfileDialog() {
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
+        lateinit var dialog: android.app.AlertDialog
         val input = createConfigInput()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1648,10 +1649,16 @@ class MainActivity : Activity() {
             addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(280)))
             addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
             addView(makeButton("ИМПОРТ ПРОФИЛЯ...").apply {
-                setOnClickListener { dialogRestoreProfileBackup() }
+                setOnClickListener {
+                    // Close the editor before launching the system picker. Keeping the
+                    // editor dialog attached while another activity is opened can leave
+                    // its views in a stale window hierarchy when the import dialog appears.
+                    dialog.dismiss()
+                    dialogRestoreProfileBackup()
+                }
             }, buttonParams())
         }
-        val dialog = android.app.AlertDialog.Builder(this).setView(content)
+        dialog = android.app.AlertDialog.Builder(this).setView(content)
             .setNegativeButton("ОТМЕНА", null).setPositiveButton("СОХРАНИТЬ", null).create()
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -1713,9 +1720,15 @@ class MainActivity : Activity() {
                     val profile = VlessProfile(java.util.UUID.randomUUID().toString(), name, config)
                     profiles.add(profile)
                     try {
-                        profileStore.save(profiles); selectedProfileId = profile.id
-                        if (preferences.getString(KEY_DEFAULT_PROFILE, null) == null) preferences.edit().putString(KEY_DEFAULT_PROFILE, profile.id).apply()
-                        renderProfiles(); Toast.makeText(this, "Профиль сохранён", Toast.LENGTH_SHORT).show(); afterSave?.invoke()
+                        profileStore.save(profiles)
+                        selectedProfileId = profile.id
+                        val savedDefaultId = preferences.getString(KEY_DEFAULT_PROFILE, null)
+                        if (profiles.none { it.id == savedDefaultId }) {
+                            preferences.edit().putString(KEY_DEFAULT_PROFILE, profile.id).apply()
+                        }
+                        renderProfiles()
+                        Toast.makeText(this, "Профиль сохранён", Toast.LENGTH_SHORT).show()
+                        afterSave?.invoke()
                     } catch (error: Exception) {
                         profiles.clear(); profiles.addAll(previousProfiles); profileStorageAvailable = false; renderProfiles()
                         Toast.makeText(this, error.message ?: "Не удалось сохранить профиль. Хранилище отключено до перезапуска.", Toast.LENGTH_LONG).show()
