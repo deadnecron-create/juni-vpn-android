@@ -228,7 +228,14 @@ class MainActivity : Activity() {
     private fun decodeConfigInput(raw: String): String = ProfileCodec().decode(raw).configJson
 
     private fun createEditorFrame(input: EditText): View {
-        val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(surfaceColor()) }
+        val frame = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surfaceColor())
+                setStroke(dp(1), themedColor(Color.rgb(164, 177, 193), Color.rgb(74, 88, 108)))
+                cornerRadius = dp(10).toFloat()
+            }
+            clipToOutline = true
+        }
         val scroll = ScrollView(this).apply {
             isFillViewport = true; isVerticalScrollBarEnabled = true
             scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
@@ -1593,14 +1600,22 @@ class MainActivity : Activity() {
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
         val input = createConfigInput()
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
-            addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (280 * resources.displayMetrics.density).toInt()))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Новый профиль"
+                textSize = 23f
+                typeface = android.graphics.Typeface.DEFAULT
+                setTextColor(primaryTextColor())
+                setPadding(0, dp(4), 0, dp(16))
+            }, matchWrap())
+            addView(createEditorFrame(input), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(280)))
             addView(makeButton("ВСТАВИТЬ ИЗ БУФЕРА").apply { setOnClickListener { pasteClipboard(input) } }, buttonParams())
             addView(makeButton("ИМПОРТ ПРОФИЛЯ...").apply {
                 setOnClickListener { dialogRestoreProfileBackup() }
             }, buttonParams())
         }
-        val dialog = android.app.AlertDialog.Builder(this).setTitle("Новый профиль").setView(content)
+        val dialog = android.app.AlertDialog.Builder(this).setView(content)
             .setNegativeButton("ОТМЕНА", null).setPositiveButton("СОХРАНИТЬ", null).create()
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
