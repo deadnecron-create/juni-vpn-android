@@ -556,10 +556,17 @@ class MainActivity : Activity() {
         }
         fun updateSplitStatus(enabled: Boolean) {
             splitStatus.text = if (enabled) "Включён" else "Выключен"
-            splitStatus.setTextColor(if (enabled) Color.WHITE else themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
+            splitStatus.setTextColor(Color.WHITE)
             splitStatus.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (enabled) Color.rgb(91, 170, 112) else Color.rgb(55, 64, 78))
-                if (enabled) setStroke(dp(1), Color.rgb(127, 195, 141))
+                setColor(
+                    if (enabled) Color.rgb(91, 170, 112)
+                    else themedColor(Color.rgb(91, 106, 124), Color.rgb(76, 88, 105))
+                )
+                setStroke(
+                    dp(1),
+                    if (enabled) Color.rgb(127, 195, 141)
+                    else themedColor(Color.rgb(137, 151, 168), Color.rgb(99, 112, 130))
+                )
                 cornerRadius = 24 * density
             }
             splitRow.contentDescription = "Раздельный VPN: ${if (enabled) "включён" else "выключен"}. Нажмите, чтобы изменить."
