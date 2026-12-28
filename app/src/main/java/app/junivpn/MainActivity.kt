@@ -2324,7 +2324,7 @@ class MainActivity : Activity() {
         setTextColor(Color.WHITE)
         background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(Color.rgb(42, 76, 112))
+            setColor(themedColor(Color.rgb(111, 171, 231), Color.rgb(42, 76, 112)))
             cornerRadius = dp(10).toFloat()
         }
         isAllCaps = false
