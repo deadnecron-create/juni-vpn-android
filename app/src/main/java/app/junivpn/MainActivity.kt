@@ -2010,7 +2010,11 @@ class MainActivity : Activity() {
         text = label
         textSize = 12f
         setTextColor(Color.WHITE)
-        setBackgroundColor(Color.rgb(42, 76, 112))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            setColor(Color.rgb(42, 76, 112))
+            cornerRadius = dp(10).toFloat()
+        }
         isAllCaps = false
     }
 
