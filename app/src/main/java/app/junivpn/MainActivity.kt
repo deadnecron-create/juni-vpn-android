@@ -1787,26 +1787,35 @@ class MainActivity : Activity() {
 
         lateinit var dialog: android.app.AlertDialog
 
-        fun action(label: String, icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
+        fun action(
+            label: String,
+            icon: Int,
+            destructive: Boolean = false,
+            disabled: Boolean = false,
+            onClick: () -> Unit
+        ) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
+                isClickable = !disabled
+                isFocusable = !disabled
+                alpha = if (disabled) 0.48f else 1f
                 setPadding((18 * density).toInt(), (18 * density).toInt(),
                     (12 * density).toInt(), (18 * density).toInt())
-                setOnClickListener {
-                    dialog.dismiss()
-                    onClick()
+                if (!disabled) {
+                    setOnClickListener {
+                        dialog.dismiss()
+                        onClick()
+                    }
                 }
             }
             item.addView(android.widget.ImageView(this).apply {
                 setImageResource(icon)
                 setColorFilter(
-                    if (destructive) {
-                        themedColor(Color.rgb(198, 72, 79), Color.rgb(226, 126, 126))
-                    } else {
-                        themedColor(Color.rgb(91, 125, 160), Color.rgb(174, 194, 216))
+                    when {
+                        disabled -> themedColor(Color.rgb(132, 141, 153), Color.rgb(132, 141, 153))
+                        destructive -> themedColor(Color.rgb(198, 72, 79), Color.rgb(226, 126, 126))
+                        else -> themedColor(Color.rgb(91, 125, 160), Color.rgb(174, 194, 216))
                     }
                 )
                 scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
@@ -1814,7 +1823,13 @@ class MainActivity : Activity() {
             item.addView(TextView(this).apply {
                 text = label
                 textSize = 18f
-                setTextColor(if (destructive) themedColor(Color.rgb(184, 55, 64), Color.rgb(226, 126, 126)) else primaryTextColor())
+                setTextColor(
+                    when {
+                        disabled -> themedColor(Color.rgb(132, 141, 153), Color.rgb(132, 141, 153))
+                        destructive -> themedColor(Color.rgb(184, 55, 64), Color.rgb(226, 126, 126))
+                        else -> primaryTextColor()
+                    }
+                )
                 setPadding((18 * density).toInt(), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             content.addView(item, matchWrap())
@@ -1828,7 +1843,18 @@ class MainActivity : Activity() {
         divider()
         action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
         divider()
-        action("Удалить", android.R.drawable.ic_menu_delete, destructive = true) { deleteProfile(profile) }
+        val profileInUse = profile.id == selectedProfileId &&
+            vpnState in setOf(
+                JuniVpnService.STATE_CONNECTING,
+                JuniVpnService.STATE_CONNECTED,
+                JuniVpnService.STATE_STOPPING
+            )
+        action(
+            if (profileInUse) "Удалить (подключен)" else "Удалить",
+            android.R.drawable.ic_menu_delete,
+            destructive = !profileInUse,
+            disabled = profileInUse
+        ) { deleteProfile(profile) }
 
         dialog = android.app.AlertDialog.Builder(this).setView(content).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
