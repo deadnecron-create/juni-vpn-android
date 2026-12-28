@@ -81,10 +81,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(13, 16, 23))
         }
 
-        val header = android.widget.FrameLayout(this).apply {
-            val density = resources.displayMetrics.density
-            layoutParams = matchWrap()
-        }
+        val header = android.widget.FrameLayout(this)
         header.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -1927,6 +1924,8 @@ class MainActivity : Activity() {
         setBackgroundColor(Color.rgb(42, 76, 112))
         isAllCaps = false
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
