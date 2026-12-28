@@ -93,10 +93,10 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(42), dp(42)))
         wordmark.addView(TextView(this).apply {
             text = "UNI VPN"
-            textSize = 28f
-            letterSpacing = 0.06f
+            textSize = 30f
+            letterSpacing = 0.025f
             typeface = android.graphics.Typeface.create(
-                "serif",
+                "sans-serif-black",
                 android.graphics.Typeface.BOLD_ITALIC
             )
             setTextColor(Color.WHITE)
