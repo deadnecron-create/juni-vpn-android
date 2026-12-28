@@ -347,7 +347,7 @@ class MainActivity : Activity() {
                 text = "+ ДОБАВИТЬ ПРОФИЛЬ"
                 textSize = 18f
                 isAllCaps = false
-                setTextColor(Color.rgb(143, 183, 226))
+                setTextColor(themedColor(Color.rgb(42, 76, 112), Color.rgb(143, 183, 226)))
                 setBackgroundColor(Color.TRANSPARENT)
                 minHeight = dp(48)
                 setOnClickListener { showAddProfileDialog() }
