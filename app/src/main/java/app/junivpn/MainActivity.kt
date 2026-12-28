@@ -1683,7 +1683,13 @@ class MainActivity : Activity() {
                     cornerRadius = dp(10).toFloat()
                 }
             }
-            android.app.AlertDialog.Builder(this).setTitle("Имя профиля")
+            val titleView = TextView(this).apply {
+                text = "Имя профиля"
+                textSize = 22f
+                setTextColor(primaryTextColor())
+                setPadding(dp(24), dp(18), dp(24), dp(4))
+            }
+            android.app.AlertDialog.Builder(this).setCustomTitle(titleView)
                 .setMessage("Предложенное имя можно изменить.").setView(input)
                 .setPositiveButton("СОХРАНИТЬ") { _, _ ->
                     val name = input.text.toString().trim()
