@@ -2239,8 +2239,14 @@ class MainActivity : Activity() {
             return
         }
 
+        val titleView = TextView(this).apply {
+            text = "Удалить профиль?"
+            textSize = 22f
+            setTextColor(primaryTextColor())
+            setPadding(dp(24), dp(18), dp(24), dp(4))
+        }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Удалить профиль?")
+            .setCustomTitle(titleView)
             .setMessage("Профиль «" + profile.name + "» будет удалён с устройства. Это действие нельзя отменить.")
             .setPositiveButton("УДАЛИТЬ") { _, _ ->
                 val previousProfiles = profiles.toList()
