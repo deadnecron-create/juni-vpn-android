@@ -1696,7 +1696,8 @@ class MainActivity : Activity() {
                 setPadding(dp(24), dp(18), dp(24), dp(4))
             }
             android.app.AlertDialog.Builder(this).setCustomTitle(titleView)
-                .setMessage("Предложенное имя можно изменить.").setView(input)
+                .setMessage("Предложенное имя можно изменить.")
+                .setView(input, dp(24), dp(12), dp(24), dp(8))
                 .setPositiveButton("СОХРАНИТЬ") { _, _ ->
                     val name = input.text.toString().trim()
                     if (name.isBlank()) { Toast.makeText(this, "Имя профиля не может быть пустым", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
