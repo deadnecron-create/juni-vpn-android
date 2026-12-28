@@ -161,7 +161,7 @@ class MainActivity : Activity() {
                 24,
                 28 + insets.systemWindowInsetTop,
                 24,
-                20 + insets.systemWindowInsetBottom
+                dp(104) + insets.systemWindowInsetBottom
             )
             settingsParams.bottomMargin = dp(20) + insets.systemWindowInsetBottom
             settingsButton.layoutParams = settingsParams
@@ -1425,6 +1425,11 @@ class MainActivity : Activity() {
         private var pulseColor = Color.WHITE
         private var animator: android.animation.ValueAnimator? = null
 
+        fun setPulseColor(color: Int) {
+            pulseColor = color
+            if (animator?.isRunning == true) invalidate()
+        }
+
         fun play(color: Int) {
             animator?.cancel()
             pulseColor = color
@@ -1471,6 +1476,9 @@ class MainActivity : Activity() {
             vpnState == JuniVpnService.STATE_STOPPING
         val fill = if (disconnecting) Color.rgb(91, 48, 55) else Color.rgb(39, 83, 66)
         val stroke = if (disconnecting) Color.rgb(143, 82, 91) else Color.rgb(75, 133, 105)
+        connectPulseOverlay?.setPulseColor(
+            if (disconnecting) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184)
+        )
         connectButton.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
             cornerRadius = dp(10).toFloat()
