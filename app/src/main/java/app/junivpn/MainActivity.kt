@@ -2104,8 +2104,35 @@ class MainActivity : Activity() {
     }
 
     private fun renameProfile(profile: VlessProfile, afterRename: ((VlessProfile) -> Unit)? = null) {
-        val input = EditText(this).apply { setText(profile.name); setSelection(text.length) }
-        val dialog = android.app.AlertDialog.Builder(this).setTitle("Переименовать профиль").setView(input)
+        val input = EditText(this).apply {
+            setText(profile.name)
+            setSingleLine(true)
+            setSelection(text.length)
+            setTextColor(primaryTextColor())
+            setHintTextColor(secondaryTextColor())
+            textSize = 16f
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surfaceColor())
+                setStroke(dp(1), themedColor(Color.rgb(111, 145, 181), Color.rgb(74, 88, 108)))
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+        val titleView = TextView(this).apply {
+            text = "Переименовать профиль"
+            textSize = 22f
+            setTextColor(primaryTextColor())
+            setPadding(dp(24), dp(18), dp(24), dp(4))
+        }
+        val inputContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), dp(8))
+            addView(input, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setCustomTitle(titleView).setView(inputContainer)
             .setPositiveButton("СОХРАНИТЬ", null)
             .setNegativeButton("ОТМЕНА", null)
             .create()
