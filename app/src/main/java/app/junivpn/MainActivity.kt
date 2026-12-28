@@ -144,13 +144,18 @@ class MainActivity : Activity() {
             ))
         }
         val settingsButton = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_settings)
+            setImageResource(if (isLightTheme()) R.drawable.ic_settings else R.drawable.ic_settings_outline)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setPadding(dp(15), dp(15), dp(15), dp(15))
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.rgb(111, 171, 231))
-                setStroke(dp(2), Color.rgb(88, 145, 204))
+                if (isLightTheme()) {
+                    setColor(Color.rgb(111, 171, 231))
+                    setStroke(dp(2), Color.rgb(88, 145, 204))
+                } else {
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(2), Color.rgb(111, 171, 231))
+                }
             }
             contentDescription = "Настройки"
             isClickable = true
