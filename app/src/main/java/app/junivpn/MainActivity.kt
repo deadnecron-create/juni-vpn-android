@@ -576,11 +576,54 @@ class MainActivity : Activity() {
         addSectionDivider(routingSection)
         content.addView(routingSection, matchWrap())
 
+        // Appearance is independent of split-tunnel state.
+        addSectionDivider(content, topSpaceDp = 8)
+        content.addView(TextView(this).apply {
+            text = "ТЕМА ОФОРМЛЕНИЯ"
+            textSize = 14f
+            setTextColor(Color.rgb(160, 174, 195))
+            setPadding(0, dp(8), 0, dp(4))
+        }, matchWrap())
+
+        val themeGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            setPadding(dp(10), 0, 0, dp(4))
+        }
+        val savedTheme = preferences.getString(KEY_APP_THEME, THEME_DARK) ?: THEME_DARK
+        listOf(THEME_DARK to "Тёмная", THEME_LIGHT to "Светлая").forEach { (theme, label) ->
+            val radio = android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = label
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
+                isChecked = savedTheme == theme
+                tag = theme
+                setPadding(dp(4), dp(2), dp(14), dp(2))
+                minHeight = dp(42)
+            }
+            themeGroup.addView(radio, android.widget.RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        themeGroup.setOnCheckedChangeListener { group, checkedId ->
+            val selected = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String
+                ?: return@setOnCheckedChangeListener
+            preferences.edit().putString(KEY_APP_THEME, selected).apply()
+            Toast.makeText(
+                this,
+                "Выбор темы сохранён. Полное применение светлой темы добавим отдельно.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        content.addView(themeGroup, matchWrap())
+        addSectionDivider(content, topSpaceDp = 8)
+
         content.addView(makeButton("ГЛОБАЛЬНЫЕ НАСТРОЙКИ").apply {
             setOnClickListener { showAdvancedSettingsDialog() }
             setPadding(dp(8), dp(18), dp(8), dp(18))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(22)
+            topMargin = dp(14)
         })
 
         showStyledDialog(android.app.AlertDialog.Builder(this)
@@ -1969,6 +2012,9 @@ class MainActivity : Activity() {
         private const val KEY_CONNECTIVITY_URL = "connectivity_url"
         private const val KEY_DNS_OVERRIDE = "dns_override"
         private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
+        private const val KEY_APP_THEME = "app_theme"
+        private const val THEME_DARK = "dark"
+        private const val THEME_LIGHT = "light"
         private const val KEY_SPLIT_MODE = "split_tunnel_mode"
         private const val KEY_SPLIT_LAST_MODE = "split_tunnel_last_mode"
         private const val SPLIT_OFF = "off"
