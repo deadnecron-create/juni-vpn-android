@@ -1770,7 +1770,7 @@ class MainActivity : Activity() {
             item.addView(TextView(this).apply {
                 text = label
                 textSize = 18f
-                setTextColor(if (destructive) Color.rgb(226, 126, 126) else Color.WHITE)
+                setTextColor(if (destructive) themedColor(Color.rgb(196, 91, 91), Color.rgb(226, 126, 126)) else primaryTextColor())
                 setPadding((18 * density).toInt(), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             content.addView(item, matchWrap())
