@@ -2132,8 +2132,14 @@ class MainActivity : Activity() {
     }
 
     private fun confirmProfileUpdate(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
+        val titleView = TextView(this).apply {
+            text = "Конфигурация уже существует"
+            textSize = 22f
+            setTextColor(primaryTextColor())
+            setPadding(dp(24), dp(18), dp(24), dp(4))
+        }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Конфигурация уже существует")
+            .setCustomTitle(titleView)
             .setMessage("Такая конфигурация уже сохранена в профиле «" + profile.name + "». Обновить этот профиль?")
             .setPositiveButton("ОБНОВИТЬ") { _, _ ->
                 val previousProfiles = profiles.toList()
