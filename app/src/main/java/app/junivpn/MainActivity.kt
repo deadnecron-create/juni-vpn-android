@@ -364,6 +364,7 @@ class MainActivity : Activity() {
             connectButton.minHeight = dp(62)
             val connectWidth = (resources.displayMetrics.widthPixels * 0.60f).toInt()
             val connectFrame = android.widget.FrameLayout(this)
+            (connectButton.parent as? ViewGroup)?.removeView(connectButton)
             connectFrame.addView(connectButton, android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
