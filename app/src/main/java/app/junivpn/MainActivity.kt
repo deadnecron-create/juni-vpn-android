@@ -83,7 +83,7 @@ class MainActivity : Activity() {
 
         val header = android.widget.FrameLayout(this)
         header.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher_foreground)
+            setImageResource(R.drawable.ic_brand_mark)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Juni VPN"
         }, android.widget.FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START or Gravity.CENTER_VERTICAL))
