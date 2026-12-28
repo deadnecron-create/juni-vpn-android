@@ -1435,7 +1435,7 @@ class MainActivity : Activity() {
         status.text = message
         status.setTextColor(
             if (state == JuniVpnService.STATE_ERROR) themedColor(Color.rgb(177, 65, 75), Color.rgb(255, 110, 110))
-            else if (state == JuniVpnService.STATE_CONNECTED) Color.rgb(110, 210, 150)
+            else if (state == JuniVpnService.STATE_CONNECTED) themedColor(Color.rgb(65, 139, 108), Color.rgb(110, 210, 150))
             else themedColor(Color.rgb(157, 104, 35), Color.rgb(255, 190, 90))
         )
         connectButton.text = when (state) {
