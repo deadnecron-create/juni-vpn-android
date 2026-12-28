@@ -509,7 +509,7 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        dialog.findViewById<TextView>(android.R.id.alertTitle)?.setTextColor(primaryTextColor())
+        dialog.findViewById<TextView>(android.R.id.title)?.setTextColor(primaryTextColor())
         dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(secondaryTextColor())
         listOf(
             android.app.AlertDialog.BUTTON_POSITIVE,
