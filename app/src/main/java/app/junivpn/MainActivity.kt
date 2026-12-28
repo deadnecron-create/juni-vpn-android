@@ -177,6 +177,7 @@ class MainActivity : Activity() {
         vlessPanel = panel
         connectButton = makeButton("ПОДКЛЮЧИТЬСЯ").apply {
             setOnClickListener {
+                playConnectPulse()
                 if (vpnState == JuniVpnService.STATE_CONNECTING || vpnState == JuniVpnService.STATE_CONNECTED || vpnState == JuniVpnService.STATE_STOPPING) stopVpnService()
                 else requestVpnPermissionAndStart()
             }
@@ -326,8 +327,19 @@ class MainActivity : Activity() {
             connectButton.textSize = 18f
             connectButton.minHeight = dp(62)
             val connectWidth = (resources.displayMetrics.widthPixels * 0.60f).toInt()
+            val connectFrame = android.widget.FrameLayout(this)
+            connectFrame.addView(connectButton, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            connectPulseOverlay = ConnectPulseOverlay(this).apply {
+                isClickable = false
+                isFocusable = false
+            }
+            connectFrame.addView(connectPulseOverlay, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
             connectContainer.addView(
-                connectButton,
+                connectFrame,
                 LinearLayout.LayoutParams(connectWidth, dp(62))
             )
             vlessPanel.addView(connectContainer, matchWrap())
@@ -1394,6 +1406,63 @@ class MainActivity : Activity() {
             else -> "ПОДКЛЮЧИТЬСЯ"
         }
         updateConnectButtonStyle()
+    }
+
+    private var connectPulseOverlay: ConnectPulseOverlay? = null
+
+    private fun playConnectPulse() {
+        connectPulseOverlay?.play(
+            if (vpnState == JuniVpnService.STATE_CONNECTING ||
+                vpnState == JuniVpnService.STATE_CONNECTED ||
+                vpnState == JuniVpnService.STATE_STOPPING
+            ) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184)
+        )
+    }
+
+    private inner class ConnectPulseOverlay(context: android.content.Context) : View(context) {
+        private val pulsePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private var progress = 0f
+        private var pulseColor = Color.WHITE
+        private var animator: android.animation.ValueAnimator? = null
+
+        fun play(color: Int) {
+            animator?.cancel()
+            pulseColor = color
+            progress = 0f
+            animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 720L
+                addUpdateListener {
+                    progress = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            if (progress <= 0f || progress >= 1f) return
+            val save = canvas.save()
+            val radius = dp(12).toFloat() + width.coerceAtLeast(height) * 0.82f * progress
+            val bounds = android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat())
+            val clip = android.graphics.Path().apply {
+                addRoundRect(bounds, dp(10).toFloat(), dp(10).toFloat(), android.graphics.Path.Direction.CW)
+            }
+            canvas.clipPath(clip)
+            pulsePaint.shader = android.graphics.RadialGradient(
+                width / 2f, height / 2f, radius,
+                intArrayOf(
+                    Color.argb((105 * (1f - progress * 0.55f)).toInt(), Color.red(pulseColor), Color.green(pulseColor), Color.blue(pulseColor)),
+                    Color.argb((58 * (1f - progress)).toInt(), Color.red(pulseColor), Color.green(pulseColor), Color.blue(pulseColor)),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.58f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(bounds, dp(10).toFloat(), dp(10).toFloat(), pulsePaint)
+            pulsePaint.shader = null
+            canvas.restoreToCount(save)
+        }
     }
 
     private fun updateConnectButtonStyle() {
