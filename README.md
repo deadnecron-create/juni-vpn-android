@@ -46,10 +46,82 @@ gradle --no-daemon assembleDebug
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+## VLESS + REALITY JSON format
+
+Juni VPN currently accepts a VLESS + REALITY configuration in the Xray JSON format. The example below shows the structure expected by the app. The values are illustrative placeholders and **will not connect to a real server**.
+
+```json
+{
+  "outbounds": [
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "vpn.example.net",
+            "port": 443,
+            "users": [
+              {
+                "id": "11111111-2222-4333-8444-555555555555",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "www.example.com",
+          "fingerprint": "chrome",
+          "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "shortId": "0123abcd"
+        }
+      }
+    }
+  ]
+}
+```
+
+You can also use the repository file [config.example.json](config.example.json) as a starting point.
+
+### What the fields mean
+
+| Field | Description |
+|---|---|
+| `outbounds` | Outgoing connection definitions. The example contains one VLESS outbound. |
+| `protocol` | Protocol name. For this configuration, use `vless`. |
+| `address` | Domain name or IP address of your VPN server. |
+| `port` | Port on which the server accepts connections, commonly `443` but use the value supplied by your provider. |
+| `id` | Your VLESS user UUID. This is an individual credential. |
+| `encryption` | VLESS encryption setting; the usual value is `none`. |
+| `flow` | VLESS flow. Use `xtls-rprx-vision` only when it is configured on the server for your user. |
+| `network` | Transport network. This example uses `tcp`. |
+| `security` | Transport security. This example uses `reality`. |
+| `serverName` | REALITY server name (SNI) supplied by the server administrator. |
+| `fingerprint` | Client TLS fingerprint. The example uses `chrome`; use the server/provider instructions if they specify another value. |
+| `publicKey` | REALITY public key from the server configuration or provider. This is not the server's private key. |
+| `shortId` | REALITY short ID allowed by the server. Copy it exactly, including leading zeroes. |
+
+### Where to get the values
+
+Ask your VPN server administrator or provider for a VLESS + REALITY connection link or configuration. The values must match the server configuration. A typical VLESS link contains the server address, port, UUID, flow, SNI, fingerprint, public key and short ID. Do not guess these values: a syntactically correct JSON file cannot connect if its credentials or REALITY parameters do not match the server.
+
+To use the example, replace every illustrative value with the corresponding values from your own configuration. Keep the JSON syntax valid: use double quotes around strings, commas between properties, and do not add comments to the JSON file.
+
+### Security notes
+
+- Never publish a real UUID, private key, subscription URL, password or complete personal connection profile.
+- The REALITY `publicKey` is intended to be shared with clients; never put the server's REALITY private key in a client configuration.
+- Treat a complete connection configuration as sensitive even if it does not contain a password.
+- The sample values use the reserved `example.net` / `example.com` domains and dummy credentials. They are documentation examples, not a public VPN endpoint.
+
 ## Configuration and secrets
 
 - Do not commit real VLESS UUIDs, subscription URLs, passwords, private keys or production server details.
-- Use `config.example.json` only as a template with placeholders.
+- Use `config.example.json` only as a template with illustrative values.
 - Do not paste credentials into public issues or CI logs.
 - Profile data is encrypted at rest with an Android Keystore AES-GCM key. Clearing app data or uninstalling the app removes the encrypted profiles; loss or invalidation of the Keystore key makes the stored profiles unreadable.
 - This is not a production credential vault certification. Device-level compromise and runtime memory exposure remain outside this storage guarantee.

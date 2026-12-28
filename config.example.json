@@ -5,11 +5,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "YOUR_SERVER",
+            "address": "vpn.example.net",
             "port": 443,
             "users": [
               {
-                "id": "YOUR_UUID",
+                "id": "11111111-2222-4333-8444-555555555555",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -21,10 +21,10 @@
         "network": "tcp",
         "security": "reality",
         "realitySettings": {
-          "serverName": "YOUR_SNI",
+          "serverName": "www.example.com",
           "fingerprint": "chrome",
-          "publicKey": "YOUR_PUBLIC_KEY",
-          "shortId": "YOUR_SHORT_ID"
+          "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "shortId": "0123abcd"
         }
       }
     }
