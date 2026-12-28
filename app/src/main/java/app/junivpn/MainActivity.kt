@@ -1695,9 +1695,17 @@ class MainActivity : Activity() {
                 setTextColor(primaryTextColor())
                 setPadding(dp(24), dp(18), dp(24), dp(4))
             }
+            val inputContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(12), dp(24), dp(8))
+                addView(input, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
             android.app.AlertDialog.Builder(this).setCustomTitle(titleView)
                 .setMessage("Предложенное имя можно изменить.")
-                .setView(input, dp(24), dp(12), dp(24), dp(8))
+                .setView(inputContainer)
                 .setPositiveButton("СОХРАНИТЬ") { _, _ ->
                     val name = input.text.toString().trim()
                     if (name.isBlank()) { Toast.makeText(this, "Имя профиля не может быть пустым", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
