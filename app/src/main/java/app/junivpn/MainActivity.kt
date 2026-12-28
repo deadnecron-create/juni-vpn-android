@@ -110,8 +110,8 @@ class MainActivity : Activity() {
 
         page.addView(TextView(this).apply {
             text = "ТВОЁ СОЕДИНЕНИЕ. ТВОИ ПРАВИЛА."
-            textSize = 11f
-            letterSpacing = 0.12f
+            textSize = 14f
+            letterSpacing = 0.08f
             setTextColor(Color.rgb(133, 147, 168))
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 18)
@@ -120,14 +120,14 @@ class MainActivity : Activity() {
 
         status = TextView(this).apply {
             text = "ВЫБЕРИ ПРОФИЛЬ ДЛЯ ПОДКЛЮЧЕНИЯ"
-            textSize = 13f
+            textSize = 16f
             setTextColor(Color.rgb(160, 174, 195))
             gravity = Gravity.CENTER
             setPadding(0, 10, 0, 4)
         }
         page.addView(status, matchWrap())
         splitStatus = TextView(this).apply {
-            textSize = 12f
+            textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 12)
         }
@@ -214,7 +214,10 @@ class MainActivity : Activity() {
             }, buttonParams())
         } else {
             vlessPanel.addView(TextView(this).apply {
-                text = "СОХРАНЁННЫЕ ПРОФИЛИ"; textSize = 10f; setTextColor(Color.rgb(133, 147, 168))
+                text = "СОХРАНЁННЫЕ ПРОФИЛИ"
+                textSize = 14f
+                setTextColor(Color.rgb(133, 147, 168))
+                setPadding(0, dp(10), 0, dp(5))
             }, matchWrap())
             profileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             profiles.forEachIndexed { index, profile ->
@@ -241,7 +244,7 @@ class MainActivity : Activity() {
                 }
                 val name = TextView(this).apply {
                     text = profile.name
-                    textSize = 15f
+                    textSize = 18f
                     setTextColor(Color.WHITE)
                     setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0,
                         (14 * resources.displayMetrics.density).toInt())
@@ -288,7 +291,7 @@ class MainActivity : Activity() {
             vlessPanel.addView(profileScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight * minOf(profiles.size, 3)))
             vlessPanel.addView(Button(this).apply {
                 text = "+ ДОБАВИТЬ ПРОФИЛЬ"
-                textSize = 13f
+                textSize = 18f
                 isAllCaps = false
                 setTextColor(Color.rgb(143, 183, 226))
                 setBackgroundColor(Color.TRANSPARENT)
@@ -298,7 +301,15 @@ class MainActivity : Activity() {
             addSectionDivider(vlessPanel, topSpaceDp = 8)
         }
         if (profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED) {
-            vlessPanel.addView(connectButton, buttonParams())
+            val connectContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(18), 0, dp(8))
+            }
+            connectButton.textSize = 18f
+            connectButton.minHeight = dp(62)
+            connectContainer.addView(connectButton, LinearLayout.LayoutParams(0, dp(62), 0.6f))
+            vlessPanel.addView(connectContainer, matchWrap())
             connectButton.isEnabled = true
             connectButton.alpha = 1f
         }
