@@ -82,20 +82,36 @@ class MainActivity : Activity() {
         }
 
         val header = android.widget.FrameLayout(this)
-        header.addView(android.widget.ImageView(this).apply {
+        val wordmark = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        wordmark.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_brand_mark)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Juni VPN"
-        }, android.widget.FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START or Gravity.CENTER_VERTICAL))
-        header.addView(TextView(this).apply {
-            text = "JUNI VPN"
-            textSize = 27f
-            letterSpacing = 0.12f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
+            contentDescription = "Буква J — логотип Juni VPN"
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        wordmark.addView(TextView(this).apply {
+            text = "UNI VPN"
+            textSize = 28f
+            letterSpacing = 0.06f
+            typeface = android.graphics.Typeface.create(
+                "serif",
+                android.graphics.Typeface.BOLD_ITALIC
+            )
             setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             includeFontPadding = false
-        }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.CENTER))
+            setPadding(dp(2), 0, 0, 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
+        header.addView(
+            wordmark,
+            android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(52),
+                Gravity.CENTER
+            )
+        )
         header.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_settings)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
