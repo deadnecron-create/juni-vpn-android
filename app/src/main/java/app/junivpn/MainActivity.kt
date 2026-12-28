@@ -572,10 +572,9 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(133, 147, 168))
         })
         routingSection.addView(appsRow, matchWrap())
-        addSectionDivider(routingSection)
         content.addView(routingSection, matchWrap())
 
-        // Appearance is independent of split-tunnel state.
+        // A single divider separates the routing section from appearance settings.
         addSectionDivider(content, topSpaceDp = 8)
         content.addView(TextView(this).apply {
             text = "ТЕМА ОФОРМЛЕНИЯ"
