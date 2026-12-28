@@ -101,7 +101,7 @@ class MainActivity : Activity() {
 
         val header = android.widget.FrameLayout(this)
         header.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_juni_vpn_wordmark)
+            setImageResource(if (isLightTheme()) R.drawable.ic_juni_vpn_wordmark_light else R.drawable.ic_juni_vpn_wordmark)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Juni VPN"
         }, android.widget.FrameLayout.LayoutParams(dp(300), dp(90), Gravity.CENTER))
