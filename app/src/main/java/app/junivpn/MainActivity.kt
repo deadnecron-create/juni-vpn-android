@@ -87,16 +87,6 @@ class MainActivity : Activity() {
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Juni VPN"
         }, android.widget.FrameLayout.LayoutParams(dp(300), dp(90), Gravity.CENTER))
-        header.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_settings)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.TRANSPARENT)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = "Настройки"
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { showSettingsDialog() }
-        }, android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or Gravity.CENTER_VERTICAL))
         page.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
 
         page.addView(TextView(this).apply {
@@ -128,10 +118,44 @@ class MainActivity : Activity() {
         vlessPanel = createVlessPanel()
         page.addView(vlessPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        setContentView(page)
+        val root = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(13, 16, 23))
+            addView(page, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        val settingsButton = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(2), Color.rgb(111, 171, 231))
+            }
+            contentDescription = "Настройки"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (isSelected) return@setOnClickListener
+                isSelected = true
+                animate().rotationBy(360f).setDuration(520L).withEndAction {
+                    rotation = 0f
+                    isSelected = false
+                    showSettingsDialog()
+                }.start()
+            }
+        }
+        val settingsParams = android.widget.FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.END).apply {
+            rightMargin = dp(20)
+            bottomMargin = dp(20)
+        }
+        root.addView(settingsButton, settingsParams)
+        setContentView(root)
 
-        // Android 15+ enforces edge-to-edge for targetSdk 35. Keep app content
-        // inside the visible area instead of drawing under the status/navigation bars.
+        // Android 15+ enforces edge-to-edge. Keep content and the floating
+        // settings control clear of system bars.
         page.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(
                 24,
@@ -139,6 +163,8 @@ class MainActivity : Activity() {
                 24,
                 20 + insets.systemWindowInsetBottom
             )
+            settingsParams.bottomMargin = dp(20) + insets.systemWindowInsetBottom
+            settingsButton.layoutParams = settingsParams
             insets
         }
         page.requestApplyInsets()
