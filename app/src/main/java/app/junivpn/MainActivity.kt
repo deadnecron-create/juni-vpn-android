@@ -2214,8 +2214,20 @@ class MainActivity : Activity() {
     }
 
     private fun deleteProfile(profile: VlessProfile) {
-        android.app.AlertDialog.Builder(this).setTitle("Удалить профиль?")
-            .setMessage("Профиль «" + profile.name + "» будет удалён с устройства.")
+        val profileInUse = profile.id == selectedProfileId &&
+            vpnState in setOf(
+                JuniVpnService.STATE_CONNECTING,
+                JuniVpnService.STATE_CONNECTED,
+                JuniVpnService.STATE_STOPPING
+            )
+        if (profileInUse) {
+            Toast.makeText(this, "Нельзя удалить профиль, пока он используется VPN", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Удалить профиль?")
+            .setMessage("Профиль «" + profile.name + "» будет удалён с устройства. Это действие нельзя отменить.")
             .setPositiveButton("УДАЛИТЬ") { _, _ ->
                 val previousProfiles = profiles.toList()
                 val wasDefault = preferences.getString(KEY_DEFAULT_PROFILE, null) == profile.id
@@ -2225,7 +2237,10 @@ class MainActivity : Activity() {
                     preferences.edit().remove(KEY_DEFAULT_PROFILE).apply()
                     selectedProfileId?.let { preferences.edit().putString(KEY_DEFAULT_PROFILE, it).apply() }
                 }
-            }.setNegativeButton("ОТМЕНА", null).show()
+            }
+            .setNegativeButton("ОТМЕНА", null)
+            .create()
+            .also { showStyledDialog(it) }
     }
 
     private fun persistProfiles(previousProfiles: List<VlessProfile>): Boolean {
