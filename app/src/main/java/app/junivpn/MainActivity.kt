@@ -177,9 +177,15 @@ class MainActivity : Activity() {
         vlessPanel = panel
         connectButton = makeButton("ПОДКЛЮЧИТЬСЯ").apply {
             setOnClickListener {
-                playConnectPulse()
-                if (vpnState == JuniVpnService.STATE_CONNECTING || vpnState == JuniVpnService.STATE_CONNECTED || vpnState == JuniVpnService.STATE_STOPPING) stopVpnService()
-                else requestVpnPermissionAndStart()
+                if (!isEnabled) return@setOnClickListener
+                isEnabled = false
+                val shouldStop = vpnState == JuniVpnService.STATE_CONNECTING ||
+                    vpnState == JuniVpnService.STATE_CONNECTED ||
+                    vpnState == JuniVpnService.STATE_STOPPING
+                playConnectPulse {
+                    isEnabled = true
+                    if (shouldStop) stopVpnService() else requestVpnPermissionAndStart()
+                }
             }
         }
         updateConnectButtonStyle()
@@ -1410,13 +1416,14 @@ class MainActivity : Activity() {
 
     private var connectPulseOverlay: ConnectPulseOverlay? = null
 
-    private fun playConnectPulse() {
+    private fun playConnectPulse(onFinished: () -> Unit) {
         connectPulseOverlay?.play(
             if (vpnState == JuniVpnService.STATE_CONNECTING ||
                 vpnState == JuniVpnService.STATE_CONNECTED ||
                 vpnState == JuniVpnService.STATE_STOPPING
-            ) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184)
-        )
+            ) Color.rgb(224, 112, 128) else Color.rgb(125, 238, 184),
+            onFinished
+        ) ?: onFinished()
     }
 
     private inner class ConnectPulseOverlay(context: android.content.Context) : View(context) {
@@ -1426,12 +1433,11 @@ class MainActivity : Activity() {
         private var animator: android.animation.ValueAnimator? = null
 
         fun setPulseColor(color: Int) {
-            pulseColor = color
-            if (animator?.isRunning == true) invalidate()
+            if (animator?.isRunning != true) pulseColor = color
         }
 
-        fun play(color: Int) {
-            animator?.cancel()
+        fun play(color: Int, onFinished: () -> Unit) {
+            if (animator?.isRunning == true) return
             pulseColor = color
             progress = 0f
             animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -1440,6 +1446,13 @@ class MainActivity : Activity() {
                     progress = it.animatedValue as Float
                     invalidate()
                 }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        progress = 0f
+                        invalidate()
+                        onFinished()
+                    }
+                })
                 start()
             }
         }
