@@ -1855,14 +1855,13 @@ class MainActivity : Activity() {
         divider()
         action("Переименовать", android.R.drawable.ic_menu_edit) { renameProfile(profile) { updated -> showProfileActions(updated) } }
         divider()
-        action("Редактировать конфигурацию", android.R.drawable.ic_menu_manage) { editProfileConfig(profile) }
+        val profileInUse = isProfileInUse(profile)
+        action(
+            if (profileInUse) "Редактировать конфигурацию (подключен)" else "Редактировать конфигурацию",
+            android.R.drawable.ic_menu_manage,
+            disabled = profileInUse
+        ) { editProfileConfig(profile) }
         divider()
-        val profileInUse = profile.id == selectedProfileId &&
-            vpnState in setOf(
-                JuniVpnService.STATE_CONNECTING,
-                JuniVpnService.STATE_CONNECTED,
-                JuniVpnService.STATE_STOPPING
-            )
         action(
             if (profileInUse) "Удалить (подключен)" else "Удалить",
             android.R.drawable.ic_menu_delete,
@@ -2160,7 +2159,19 @@ class MainActivity : Activity() {
         showStyledDialog(dialog)
     }
 
+    private fun isProfileInUse(profile: VlessProfile): Boolean =
+        profile.id == selectedProfileId &&
+            vpnState in setOf(
+                JuniVpnService.STATE_CONNECTING,
+                JuniVpnService.STATE_CONNECTED,
+                JuniVpnService.STATE_STOPPING
+            )
+
     private fun editProfileConfig(profile: VlessProfile) {
+        if (isProfileInUse(profile)) {
+            Toast.makeText(this, "Нельзя редактировать профиль, пока он используется VPN", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!profileStorageAvailable) { Toast.makeText(this, "Хранилище профилей недоступно", Toast.LENGTH_LONG).show(); return }
         val input = createConfigInput()
         val content = LinearLayout(this).apply {
@@ -2190,6 +2201,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateProfileConfig(profile: VlessProfile, raw: String, afterSave: (() -> Unit)? = null) {
+        if (isProfileInUse(profile)) {
+            Toast.makeText(this, "Нельзя редактировать профиль, пока он используется VPN", Toast.LENGTH_SHORT).show()
+            return
+        }
         val config = try { decodeConfigInput(raw) } catch (error: Exception) {
             Toast.makeText(this, error.message ?: "Не удалось декодировать конфигурацию", Toast.LENGTH_LONG).show()
             return
@@ -2235,6 +2250,10 @@ class MainActivity : Activity() {
             .setCustomTitle(titleView)
             .setMessage("Такая конфигурация уже сохранена в профиле «" + profile.name + "». Обновить этот профиль?")
             .setPositiveButton("ОБНОВИТЬ") { _, _ ->
+                if (isProfileInUse(profile)) {
+                    Toast.makeText(this, "Нельзя редактировать профиль, пока он используется VPN", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 val previousProfiles = profiles.toList()
                 val index = profiles.indexOfFirst { it.id == profile.id }
                 if (index >= 0) {
@@ -2266,12 +2285,7 @@ class MainActivity : Activity() {
     }
 
     private fun deleteProfile(profile: VlessProfile) {
-        val profileInUse = profile.id == selectedProfileId &&
-            vpnState in setOf(
-                JuniVpnService.STATE_CONNECTING,
-                JuniVpnService.STATE_CONNECTED,
-                JuniVpnService.STATE_STOPPING
-            )
+        val profileInUse = isProfileInUse(profile)
         if (profileInUse) {
             Toast.makeText(this, "Нельзя удалить профиль, пока он используется VPN", Toast.LENGTH_SHORT).show()
             return
