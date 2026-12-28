@@ -213,7 +213,7 @@ class MainActivity : Activity() {
 
     private fun createConfigInput(): EditText = EditText(this).apply {
         hint = "Вставь Xray JSON или Base64-конфигурацию"
-        setHintTextColor(themedColor(Color.rgb(119, 133, 151), Color.rgb(105, 118, 137))); setTextColor(primaryTextColor())
+        setHintTextColor(themedColor(Color.rgb(76, 91, 109), Color.rgb(105, 118, 137))); setTextColor(primaryTextColor())
         textSize = 12f; gravity = Gravity.TOP; minLines = 7
         setPadding(14, 14, 34, 30); setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = true; scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
@@ -238,7 +238,7 @@ class MainActivity : Activity() {
         frame.addView(scroll, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         frame.addView(TextView(this).apply {
             text = "↕ ЛИСТАЙ"; textSize = 9f; letterSpacing = 0.08f
-            setTextColor(themedColor(Color.rgb(103, 118, 138), Color.rgb(133, 147, 168))); setBackgroundColor(surfaceColor())
+            setTextColor(themedColor(Color.rgb(66, 82, 102), Color.rgb(133, 147, 168))); setBackgroundColor(surfaceColor())
             setPadding(6, 3, 6, 3)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
         return frame
@@ -504,7 +504,7 @@ class MainActivity : Activity() {
             android.app.AlertDialog.BUTTON_NEGATIVE,
             android.app.AlertDialog.BUTTON_NEUTRAL
         ).forEach { which ->
-            dialog.getButton(which)?.setTextColor(Color.rgb(126, 181, 255))
+            dialog.getButton(which)?.setTextColor(themedColor(Color.rgb(49, 91, 134), Color.rgb(126, 181, 255)))
         }
     }
 
