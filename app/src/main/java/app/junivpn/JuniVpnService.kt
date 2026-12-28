@@ -87,7 +87,7 @@ class JuniVpnService : VpnService() {
         }
 
         val splitPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_OFF) ?: SPLIT_OFF
+        val splitMode = splitPreferences.getString(KEY_SPLIT_MODE, SPLIT_VPN_SELECTED) ?: SPLIT_VPN_SELECTED
         val selectedPackages = if (splitMode == SPLIT_BYPASS_SELECTED || splitMode == SPLIT_VPN_SELECTED)
             SplitTunnelApps.getSelection(splitPreferences, splitMode)
         else emptySet()
