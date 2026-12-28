@@ -1781,13 +1781,19 @@ class MainActivity : Activity() {
             }
             item.addView(android.widget.ImageView(this).apply {
                 setImageResource(icon)
-                setColorFilter(if (destructive) Color.rgb(226, 126, 126) else Color.rgb(174, 194, 216))
+                setColorFilter(
+                    if (destructive) {
+                        themedColor(Color.rgb(198, 72, 79), Color.rgb(226, 126, 126))
+                    } else {
+                        themedColor(Color.rgb(91, 125, 160), Color.rgb(174, 194, 216))
+                    }
+                )
                 scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
             }, LinearLayout.LayoutParams((30 * density).toInt(), (30 * density).toInt()))
             item.addView(TextView(this).apply {
                 text = label
                 textSize = 18f
-                setTextColor(if (destructive) themedColor(Color.rgb(196, 91, 91), Color.rgb(226, 126, 126)) else primaryTextColor())
+                setTextColor(if (destructive) themedColor(Color.rgb(184, 55, 64), Color.rgb(226, 126, 126)) else primaryTextColor())
                 setPadding((18 * density).toInt(), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             content.addView(item, matchWrap())
