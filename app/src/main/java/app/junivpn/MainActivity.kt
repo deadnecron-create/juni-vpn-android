@@ -497,6 +497,8 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
+        dialog.findViewById<TextView>(android.R.id.alertTitle)?.setTextColor(primaryTextColor())
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(secondaryTextColor())
         listOf(
             android.app.AlertDialog.BUTTON_POSITIVE,
             android.app.AlertDialog.BUTTON_NEGATIVE,
@@ -1622,7 +1624,20 @@ class MainActivity : Activity() {
                 return
             }
             val suggestedName = decodeProfilePayload(raw).first ?: runCatching { suggestedProfileName(config) }.getOrDefault("Новый профиль")
-            val input = EditText(this).apply { setText(suggestedName); setSingleLine(true); setSelection(text.length) }
+            val input = EditText(this).apply {
+                setText(suggestedName)
+                setSingleLine(true)
+                setSelection(text.length)
+                setTextColor(primaryTextColor())
+                setHintTextColor(secondaryTextColor())
+                textSize = 16f
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(surfaceColor())
+                    setStroke(dp(1), themedColor(Color.rgb(111, 145, 181), Color.rgb(74, 88, 108)))
+                    cornerRadius = dp(10).toFloat()
+                }
+            }
             android.app.AlertDialog.Builder(this).setTitle("Имя профиля")
                 .setMessage("Предложенное имя можно изменить.").setView(input)
                 .setPositiveButton("СОХРАНИТЬ") { _, _ ->
