@@ -285,7 +285,6 @@ class MainActivity : Activity() {
                 addView(profileList, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             vlessPanel.addView(profileScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight * minOf(profiles.size, 3)))
-            addSectionDivider(vlessPanel, topSpaceDp = 8)
             vlessPanel.addView(Button(this).apply {
                 text = "+ ДОБАВИТЬ ПРОФИЛЬ"
                 textSize = 13f
@@ -295,6 +294,7 @@ class MainActivity : Activity() {
                 minHeight = dp(48)
                 setOnClickListener { showAddProfileDialog() }
             }, buttonParams())
+            addSectionDivider(vlessPanel, topSpaceDp = 8)
         }
         if (profiles.isNotEmpty() || vpnState != JuniVpnService.STATE_DISCONNECTED) {
             vlessPanel.addView(connectButton, buttonParams())
