@@ -72,9 +72,9 @@ class MainActivity : Activity() {
     private fun themedColor(light: Int, dark: Int): Int = if (isLightTheme()) light else dark
 
     private fun primaryTextColor(): Int = themedColor(Color.rgb(30, 39, 52), Color.WHITE)
-    private fun secondaryTextColor(): Int = themedColor(Color.rgb(91, 105, 124), themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195)))
-    private fun surfaceColor(): Int = themedColor(Color.rgb(255, 255, 255), surfaceColor())
-    private fun pageColor(): Int = themedColor(Color.rgb(244, 247, 251), pageColor())
+    private fun secondaryTextColor(): Int = themedColor(Color.rgb(91, 105, 124), Color.rgb(160, 174, 195))
+    private fun surfaceColor(): Int = themedColor(Color.rgb(255, 255, 255), Color.rgb(25, 31, 42))
+    private fun pageColor(): Int = themedColor(Color.rgb(244, 247, 251), Color.rgb(13, 16, 23))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
