@@ -547,12 +547,11 @@ class MainActivity : Activity() {
             }
         }
         routingSection.addView(radioGroup, matchWrap())
-        addSectionDivider(routingSection, topSpaceDp = 12)
 
         val appsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(18), 0, dp(18))
+            setPadding(dp(10), dp(8), 0, dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { showApplicationPicker() }
