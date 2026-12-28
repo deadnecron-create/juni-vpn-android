@@ -82,36 +82,11 @@ class MainActivity : Activity() {
         }
 
         val header = android.widget.FrameLayout(this)
-        val wordmark = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        wordmark.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_brand_mark)
+        header.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_juni_vpn_wordmark)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Буква J — логотип Juni VPN"
-        }, LinearLayout.LayoutParams(dp(42), dp(42)))
-        wordmark.addView(TextView(this).apply {
-            text = "UNI VPN"
-            textSize = 30f
-            letterSpacing = 0.025f
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-black",
-                android.graphics.Typeface.BOLD_ITALIC
-            )
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
-            setPadding(dp(2), 0, 0, 0)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
-        header.addView(
-            wordmark,
-            android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(52),
-                Gravity.CENTER
-            )
-        )
+            contentDescription = "Juni VPN"
+        }, android.widget.FrameLayout.LayoutParams(dp(300), dp(90), Gravity.CENTER))
         header.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_settings)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
