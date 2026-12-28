@@ -502,18 +502,16 @@ class MainActivity : Activity() {
             routingSection.visibility = if (splitEnabled) View.VISIBLE else View.GONE
         }
         content.addView(splitRow, matchWrap())
-        // Keep the separator visible even when split tunneling is disabled.
-        addSectionDivider(content)
-
         routingSection.addView(TextView(this).apply {
             text = "МЕТОД МАРШРУТИЗАЦИИ"
             textSize = 14f
             setTextColor(Color.rgb(160, 174, 195))
-            setPadding(0, dp(22), 0, dp(12))
+            setPadding(0, dp(6), 0, dp(3))
         }, matchWrap())
 
         val radioGroup = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
         }
         val selectedMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
         val modes = listOf(
@@ -529,8 +527,8 @@ class MainActivity : Activity() {
                 buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(126, 204, 195))
                 isChecked = mode == selectedMode
                 tag = mode
-                setPadding(0, dp(10), 0, dp(10))
-                minHeight = dp(52)
+                setPadding(dp(4), dp(2), 0, dp(2))
+                minHeight = dp(42)
             }
             radioGroup.addView(radio, android.widget.RadioGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
