@@ -592,7 +592,9 @@ class MainActivity : Activity() {
             orientation = android.widget.RadioGroup.VERTICAL
             setPadding(dp(10), 0, 0, 0)
         }
-        val selectedMode = if (currentSplitMode() == SPLIT_VPN_SELECTED) SPLIT_VPN_SELECTED else SPLIT_BYPASS_SELECTED
+        val selectedMode = currentSplitMode().takeIf {
+            it == SPLIT_VPN_SELECTED || it == SPLIT_BYPASS_SELECTED
+        } ?: lastSplitMode()
         val modes = listOf(
             SPLIT_VPN_SELECTED to "Только выбранные приложения через VPN",
             SPLIT_BYPASS_SELECTED to "Все через VPN, кроме выбранных"
@@ -901,6 +903,11 @@ class MainActivity : Activity() {
     private fun currentSplitMode(): String =
         preferences.getString(KEY_SPLIT_MODE, SPLIT_VPN_SELECTED) ?: SPLIT_VPN_SELECTED
 
+    private fun lastSplitMode(): String =
+        preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_VPN_SELECTED)
+            ?.takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
+            ?: SPLIT_VPN_SELECTED
+
     private fun updateSplitStatusIndicator() {
         if (!::splitStatus.isInitialized) return
         when (currentSplitMode()) {
@@ -922,9 +929,7 @@ class MainActivity : Activity() {
     private fun setSplitEnabled(enabled: Boolean) {
         val editor = preferences.edit()
         if (enabled) {
-            val lastMode = preferences.getString(KEY_SPLIT_LAST_MODE, SPLIT_VPN_SELECTED)
-                ?.takeIf { it == SPLIT_BYPASS_SELECTED || it == SPLIT_VPN_SELECTED }
-                ?: SPLIT_VPN_SELECTED
+            val lastMode = lastSplitMode()
             editor.putString(KEY_SPLIT_MODE, lastMode)
                 .putString(KEY_SPLIT_LAST_MODE, lastMode)
         } else {
