@@ -308,7 +308,11 @@ class MainActivity : Activity() {
             }
             connectButton.textSize = 18f
             connectButton.minHeight = dp(62)
-            connectContainer.addView(connectButton, LinearLayout.LayoutParams(0, dp(62), 0.6f))
+            val connectWidth = (resources.displayMetrics.widthPixels * 0.60f).toInt()
+            connectContainer.addView(
+                connectButton,
+                LinearLayout.LayoutParams(connectWidth, dp(62))
+            )
             vlessPanel.addView(connectContainer, matchWrap())
             connectButton.isEnabled = true
             connectButton.alpha = 1f
